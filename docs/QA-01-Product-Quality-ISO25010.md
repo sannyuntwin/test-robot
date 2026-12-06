@@ -125,11 +125,19 @@ Real defects the analyzers found and that were fixed:
 
 A justified suppression that deliberately differs from the analyzer's advice: `CA1849` on STOP. `Cancel()` stays synchronous so that the abort fires immediately.
 
+### 2.11 Runtime stability and performance
+
+| Check | Status | Evidence (2026-12-06) |
+|---|---|---|
+| No UI freezes | ✅ code review · ⏳ profiler | All controller I/O uses `async`/`await`. No `.Result`, `.Wait()` or `Thread.Sleep` in the app. Status polling (500 ms) skips a tick while a request is running, so ticks never pile up. STOP bypasses the command queue. Profiler run is test case RT-01 (SI-04 §4a) |
+| Flat memory | ✅ protocol layer · ⏳ UI | `--soak 3000`: 3,000 connect/poll/disconnect cycles, 600 of them with the connection dropped. Managed heap +24 KB, OS handles +31, levelling off at cycle 1,800 (thread-pool threads), no linear growth. Runs in CI with 200 cycles. Code review: child windows subscribe only to their own controls; one `LogReceived` subscription per client, released with the client. UI profiler run is RT-02 |
+| Graceful error handling | ✅ | Every button handler catches and reports its own errors. **New:** last-resort handlers in `App.xaml.cs` (UI thread, background tasks, fatal) log the error, send STOP, disable motion and show a clear message, so the app never closes silently. **New:** error log `%AppData%\SantaRobotStudio\logs\errors-<date>.log` (kept 30 days) records connect failures, connection loss, failed commands, STOP failures, unreadable settings and import failures. Checked by launching the app with a corrupt `connection.json`: it started, showed the message and logged the parse error. Network loss on the real robot is RT-03. No USB or serial devices are used |
+
 ## 3. Quality improvement actions
 
 | ID | Characteristic | Action | Priority |
 |---|---|---|---|
-| Q-01 | Security: accountability | Write the command log to a daily file in `%AppData%\SantaRobotStudio\logs`, with the Windows user name and a timestamp | High |
+| Q-01 | Security: accountability | Write the full command log to a daily file. **Partly done:** errors and failures are now logged with user name and time (§2.11); normal commands are not yet | High |
 | Q-02 | Reliability: recoverability | Autosave the points table, and offer to restore it after a crash | Medium |
 | Q-03 | Performance | Measure STOP latency in HW-05 and record it in the test report | Medium |
 | Q-04 | Security: confidentiality | State in the User guide that the robot must be on an isolated network or VLAN | High (doc only) |

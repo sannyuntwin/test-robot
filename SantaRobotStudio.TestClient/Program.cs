@@ -15,6 +15,13 @@ if (args.Contains("--actual-pose"))
     return;
 }
 
+if (args.Contains("--soak"))
+{
+    int idx = Array.IndexOf(args, "--soak");
+    int cycles = idx + 1 < args.Length && int.TryParse(args[idx + 1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : 200;
+    Environment.Exit(await SoakTest.RunAsync(cycles) ? 0 : 1);
+}
+
 if (args.Contains("--self-test"))
 {
     await SelfTest.RunAsync();

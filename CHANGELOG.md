@@ -13,6 +13,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - `docs/QA-01`: ISO/IEC 25010 product quality assessment, improvement actions Q-01…Q-05, and the decision on which domain standards apply (IEC 62304 does not).
 - CI step that fails on NuGet packages with known vulnerabilities.
 - All .NET analyzer rules enabled (`AnalysisMode=All`) with a documented `.editorconfig`; CI collects code coverage.
+- Error log in `%AppData%\SantaRobotStudio\logs` and last-resort error handlers: an unexpected error stops motion, disables it and shows a message instead of closing the app.
+- Soak test `TestClient --soak N` (memory and handle leaks, connection loss), run in CI; runtime test cases RT-01…RT-04 in SI-04.
+- A clear message when the saved connection settings cannot be read.
 
 ### Fixed
 - Controller reply parsing no longer depends on the PC's regional settings (ordinal and invariant comparisons).

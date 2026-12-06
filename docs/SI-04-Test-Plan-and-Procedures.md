@@ -11,6 +11,8 @@
 |---|---|---|---|---|
 | Unit | Parsers, limits, settings, preview kinematics | `SantaRobotStudio.Tests` (xUnit) | Every push and PR (CI) | 100 % pass |
 | Integration | Full `EpsonClient` protocol against a simulated controller: login, status, motor, jog, Go, STOP during motion, hold-jog, programs, reset, logout | `TestClient --self-test` | Every push and PR (CI) | "ALL n TESTS PASSED" and exit code 0 |
+| Soak (leaks) | 200 connect → poll → disconnect cycles against the simulator; every 5th cycle the controller drops the connection | `TestClient --soak 200` | Every push and PR (CI) | Managed memory growth < 512 KB and OS handle growth < 50 ("SOAK PASSED", exit code 0) |
+| Runtime (manual) | UI responsiveness, memory over time, failure injection: test cases RT-01 … RT-04 (§4a) | Developer PC with Visual Studio, plus robot cell for RT-03 | Before every release | All RT cases pass, recorded in the test report |
 | System / acceptance | Real controller and robot, hardware test cases HW-01 … HW-10 | Robot cell | Before every release, and after any change marked *safety* in the PR | All HW cases pass, recorded in a test report |
 
 ## 2. Running the automated tests
@@ -19,6 +21,7 @@
 dotnet build SantaRobotStudio.slnx
 dotnet test SantaRobotStudio.Tests
 dotnet run --project SantaRobotStudio.TestClient -- --self-test
+dotnet run --project SantaRobotStudio.TestClient -- --soak 200
 ```
 
 CI runs the same steps (`.github/workflows/ci.yml`) and stores the results as the `test-results` artifact.
@@ -44,6 +47,17 @@ CI runs the same steps (`.github/workflows/ci.yml`) and stores the results as th
 | HW-08 | F-12, S-02, S-05 | Run Tab: start the sequence with "Repeat until STOP". Press Pause, then Continue, then STOP during a move. | Pause holds after the current move. Continue resumes. STOP halts within the controller's stopping distance. Motion is disabled, and the banner leaves READY. |
 | HW-09 | F-06, S-02, S-03, N-02 | With motion enabled, press the hardware E-stop. Release it and press RESET. | Banner E-STOP ACTIVE (red) and motion is auto-disabled. After release and RESET, the banner shows MOTION DISABLED and steps 2/3 reset. |
 | HW-10 | F-13 | Start main function 0 (a known safe test program). Pause, Continue, Stop program. | Task chip RUNNING → PAUSED → RUNNING → IDLE. |
+
+## 4a. Runtime stability test cases (manual)
+
+Use Visual Studio **Debug → Performance Profiler** (CPU Usage, .NET Object Allocation, Memory Usage) on a Release build, or **Diagnostic Tools** while debugging.
+
+| ID | Procedure | Expected result |
+|---|---|---|
+| RT-01 UI responsiveness | Connected, live position on. Profile CPU for 5 minutes while jogging, teaching 20 points, switching tabs and scrolling the command log. | No UI-thread stall over 100 ms in the CPU timeline (no "Not responding"). Network work runs on `await`, never `.Result` or `.Wait()`. |
+| RT-02 Flat memory | Take a memory snapshot. Then 20× each: open and close the Offline workspace and Commissioning windows, connect and disconnect, import and export points. Take a second snapshot after a forced GC. | Managed heap within ±5 MB of the first snapshot. No `OfflineStudio`, `CommissioningWindow` or `EpsonClient` instances left in the diff. |
+| RT-03 Network loss | During a hold-jog at 5 %, pull the network cable. Repeat with the controller powered off. | Robot stops (controller side). Within 5 s the banner shows NOT CONNECTED, message "Connection lost…", motion disabled. An entry appears in `%AppData%\SantaRobotStudio\logs\errors-<date>.log`. The app stays open. |
+| RT-04 Corrupt files | (a) Replace `%AppData%\SantaRobotStudio\connection.json` with random text, then start the app. (b) Import a points file with broken JSON, a 3 MB file, and a point outside the joint limits. | (a) App starts with the default address and the message "Saved connection settings could not be read". (b) "Import failed: …" or rejection message, points table unchanged. Each case is logged. No crash. |
 
 ## 5. Recording results
 

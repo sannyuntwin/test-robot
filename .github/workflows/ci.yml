@@ -26,6 +26,9 @@ jobs:
       - name: Integration self-test (simulated controller)
         run: dotnet run --project SantaRobotStudio.TestClient -c Release --no-build -- --self-test
 
+      - name: Soak test (memory and handle leaks, connection loss)
+        run: dotnet run --project SantaRobotStudio.TestClient -c Release --no-build -- --soak 200
+
       - name: Dependency vulnerability check (QA-01 security)
         shell: pwsh
         run: |

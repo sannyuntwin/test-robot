@@ -138,7 +138,7 @@ internal static class SelfTest
     }
 
     // Minimal RC+ Remote Ethernet simulator. Not a model of real controller timing.
-    private static async Task FakeControllerAsync(TcpListener listener)
+    internal static async Task FakeControllerAsync(TcpListener listener)
     {
         using var socket=await listener.AcceptTcpClientAsync();
         using var stream=socket.GetStream();

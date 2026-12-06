@@ -326,7 +326,11 @@ public partial class MainWindow : Window
             if (doc.RootElement.TryGetProperty("Ip", out var ip) && ip.ValueKind == JsonValueKind.String) Ip.Text = ip.GetString();
             if (doc.RootElement.TryGetProperty("Port", out var port) && port.ValueKind == JsonValueKind.Number) Port.Text = port.GetInt32().ToString(CultureInfo.InvariantCulture);
         }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException or FormatException or InvalidOperationException) { }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException or FormatException or InvalidOperationException)
+        {
+            ErrorLog.Write("Saved connection settings unreadable, defaults used", ex);
+            Message.Text = "Saved connection settings could not be read; default address shown.";
+        }
     }
 
     /// <summary>Remembers the last controller address (never the password).</summary>
@@ -394,7 +398,7 @@ public partial class MainWindow : Window
             _timer.Start();
         }
         catch (Exception ex)
-        { await DisconnectCoreAsync(); Message.Text = ex.Message; }
+        { ErrorLog.Write("Connect failed", ex); await DisconnectCoreAsync(); Message.Text = ex.Message; }
         finally { Password.Clear(); _busy = false; Controls(); }
         await PollAsync();
     }
@@ -451,9 +455,10 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            ErrorLog.Write("Status poll failed, disconnecting", ex);
             _polling = false;
             await DisconnectCoreAsync();
-            Message.Text = ex.Message;
+            Message.Text = $"Connection lost: {ex.Message} Motion disabled. Check the network cable and controller, then reconnect.";
         }
         finally { _polling = false; _busy = false; Controls(); }
     }
@@ -602,6 +607,18 @@ public partial class MainWindow : Window
         if (_armed) Disarm("Motion disabled by operator.");
     }
 
+    /// <summary>
+    /// Called by the application's last-resort error handler: stop any hold-to-jog,
+    /// disable motion and send STOP. The operator then decides how to continue.
+    /// </summary>
+    internal void OnUnexpectedError()
+    {
+        _holdActive = false;
+        _sequencePaused = false;
+        if (_robot != null) _ = StopAllAsync("Unexpected error");
+        else if (_armed) Disarm("Unexpected error — motion disabled.");
+    }
+
     private void Disarm(string reason)
     {
         bool wasArmed = _armed;
@@ -693,6 +710,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            ErrorLog.Write($"{label} failed", ex);
             if (needsArm) Disarm($"{label} failed — motion disabled.");
             Message.Text = $"{label} failed: {ex.Message}";
             if (!robot.IsConnected) await DisconnectCoreAsync();
@@ -722,6 +740,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            ErrorLog.Write($"{source}: STOP command failed", ex);
             Message.Text = $"STOP command failed: {ex.Message} — USE THE HARDWARE E-STOP.";
         }
     }
@@ -1068,7 +1087,7 @@ public partial class MainWindow : Window
             }
             Message.Text = $"Imported {imported.Count} points. Joint limits are re-checked before every move.";
         }
-        catch (Exception ex) { Message.Text = "Import failed: " + ex.Message; }
+        catch (Exception ex) { ErrorLog.Write("Points import failed", ex); Message.Text = "Import failed: " + ex.Message; }
     }
 
     private static PointRow ParsePoint(JsonElement el)

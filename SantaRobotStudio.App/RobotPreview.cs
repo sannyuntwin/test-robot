@@ -29,7 +29,9 @@ public sealed class RobotPreview : UserControl
     private readonly TextBlock _readout;
     private readonly Border _frame;
     private readonly List<Point3D> _trailPoints = [];
+    private static readonly double[] Cx7Showcase = [0, 58, -55, 0, -12, 0];
     private C8Profile? _profile;
+    private bool IsCx7 => string.Equals(_profile?.Name, "CX7-A901", StringComparison.OrdinalIgnoreCase);
     private double[] _pose = new double[6];
     private string? _caption;
     private Point3D _tcp = new(0, 0, 1.2);
@@ -143,6 +145,8 @@ public sealed class RobotPreview : UserControl
     public void SetModel(C8Profile? profile)
     {
         _profile = profile;
+        if (IsCx7 && IsZeroPose(_pose) && _caption is not null && _caption.StartsWith("Standby", StringComparison.Ordinal))
+            _pose = (double[])Cx7Showcase.Clone();
         double reach = PreviewKinematics.LinkLengths(profile).Skip(1).Sum() / 1000.0;
         _target = new Vector3D(reach * 0.42, 0, 0.38);
         _distance = Math.Clamp(reach * 3.15, 3.4, 8);
@@ -155,7 +159,7 @@ public sealed class RobotPreview : UserControl
     public void ShowStandby()
     {
         _trailPoints.Clear();
-        RenderPose(new double[6], "Standby — waiting for a live position");
+        RenderPose(IsCx7 ? Cx7Showcase : new double[6], "Standby — waiting for a live position");
     }
 
     public void RenderPose(double[] q, string? worldLine = null)
@@ -165,7 +169,6 @@ public sealed class RobotPreview : UserControl
         _caption = worldLine;
 
         _robot.Children.Clear();
-        AddBase();
 
         var frames = PreviewKinematics.Frames(q, _profile);
         var points = new Point3D[7];
@@ -173,27 +176,15 @@ public sealed class RobotPreview : UserControl
         points[6] = ToPoint(frames[6].Translation);
         double scale = Math.Clamp(PreviewKinematics.LinkLengths(_profile).Skip(1).Sum() / 1680.0, 0.5, 1.35);
 
-        for (int i = 0; i < 6; i++)
-        {
-            var color = JointColors[i];
-            double radius = (0.058 - i * 0.005) * scale;
-            var axis = System.Numerics.Vector3.TransformNormal(PreviewKinematics.JointAxes[i], frames[i]);
-            var span = points[i + 1] - points[i];
-            Add(AnnulusMesh(scale), AlignZ(new Vector3D(axis.X, axis.Y, axis.Z), points[i]), Metal(color, 18));
-            Add(SphereMesh(radius + 0.012), Translate(points[i]), Metal(color, 28));
-            double collar = Math.Min(0.045 * scale, Math.Max(0.01, span.Length * 0.22));
-            Add(CylinderMesh(radius * 1.25, radius * 1.25, 0, collar), AlignZ(span, points[i]), Metal(color, 24));
-            AddLink(points[i], points[i + 1], radius, scale, Metal(Color.FromRgb(0xCB, 0xD5, 0xE1), 55));
-        }
+        if (IsCx7)
+            RenderCx7(points, frames);
+        else
+            RenderGeneric(points, frames, scale);
 
-        var approach = points[6] - points[5];
-        var tool = AlignZ(approach, points[6]);
-        Add(CylinderMesh(0.078 * scale, 0.078 * scale, -0.055 * scale, -0.02 * scale), tool, Metal(Color.FromRgb(0xE2, 0xE8, 0xF0), 70));
-        Add(CylinderMesh(0.028 * scale, 0.012 * scale, -0.02 * scale, 0.045 * scale), tool, Metal(Color.FromRgb(0xF8, 0xFA, 0xFC), 80));
-        AddAxes(tool, 0.22 * scale, 0.012 * scale);
         var tcp = points[6];
         _tcp = tcp;
-        Add(SphereMesh(0.028 * scale), Translate(tcp), Metal(Colors.White, 40));
+        if (!IsCx7)
+            Add(SphereMesh(0.028 * scale), Translate(tcp), Metal(Colors.White, 40));
         RememberTrail(tcp);
 
         bool floor = false;
@@ -213,6 +204,87 @@ public sealed class RobotPreview : UserControl
             ? Color.FromRgb(0xF5, 0x9E, 0x0B)
             : Color.FromRgb(0x33, 0x41, 0x55));
     }
+
+    private static bool IsZeroPose(double[] q) => q.Length == 6 && q.All(v => Math.Abs(v) < 1e-6);
+
+    private void RenderGeneric(Point3D[] points, System.Numerics.Matrix4x4[] frames, double scale)
+    {
+        AddBase();
+        for (int i = 0; i < 6; i++)
+        {
+            var color = JointColors[i];
+            double radius = (0.058 - i * 0.005) * scale;
+            var axis = System.Numerics.Vector3.TransformNormal(PreviewKinematics.JointAxes[i], frames[i]);
+            var span = points[i + 1] - points[i];
+            Add(AnnulusMesh(scale), AlignZ(new Vector3D(axis.X, axis.Y, axis.Z), points[i]), Metal(color, 18));
+            Add(SphereMesh(radius + 0.012), Translate(points[i]), Metal(color, 28));
+            double collar = Math.Min(0.045 * scale, Math.Max(0.01, span.Length * 0.22));
+            Add(CylinderMesh(radius * 1.25, radius * 1.25, 0, collar), AlignZ(span, points[i]), Metal(color, 24));
+            AddLink(points[i], points[i + 1], radius, scale, Metal(Color.FromRgb(0xCB, 0xD5, 0xE1), 55));
+        }
+
+        var approach = points[6] - points[5];
+        var tool = AlignZ(approach, points[6]);
+        Add(CylinderMesh(0.078 * scale, 0.078 * scale, -0.055 * scale, -0.02 * scale), tool, Metal(Color.FromRgb(0xE2, 0xE8, 0xF0), 70));
+        Add(CylinderMesh(0.028 * scale, 0.012 * scale, -0.02 * scale, 0.045 * scale), tool, Metal(Color.FromRgb(0xF8, 0xFA, 0xFC), 80));
+        AddAxes(tool, 0.22 * scale, 0.012 * scale);
+    }
+
+    /// <summary>
+    /// Likeness of the CX7-A901: white covers, round pedestal, blue wrist, metal flange.
+    /// Joint motion still comes from the illustrative chain, not a calibrated mesh.
+    /// </summary>
+    private void RenderCx7(Point3D[] points, System.Numerics.Matrix4x4[] frames)
+    {
+        var white = Metal(Color.FromRgb(0xF4, 0xF7, 0xFB), 75);
+        var seam = Metal(Color.FromRgb(0xC5, 0xD0, 0xDC), 25);
+        var blue = Metal(Color.FromRgb(0x2A, 0x56, 0xE8), 60);
+        var flange = Metal(Color.FromRgb(0x3A, 0x41, 0x4B), 45);
+        var dark = Metal(Color.FromRgb(0x1F, 0x29, 0x37), 18);
+        var yellow = Metal(Color.FromRgb(0xF5, 0xC4, 0x3A), 35);
+
+        Add(CylinderMesh(0.20, 0.20, -0.045, 0.012), Matrix3D.Identity, white);
+        Add(CylinderMesh(0.155, 0.145, 0.012, 0.30), Matrix3D.Identity, white);
+        Add(BoxMesh(0.05, 0.012, 0.016), Translate(new Point3D(0, -0.150, 0.15)), yellow);
+        foreach (var (x, z) in new (double X, double Z)[] { (-0.07, 0.23), (0.07, 0.23), (-0.07, 0.09), (0.07, 0.09) })
+            Add(SphereMesh(0.012), Translate(new Point3D(x, -0.152, z)), dark);
+
+        double neckTop = Math.Max(0.32, points[1].Z - 0.02);
+        Add(CylinderMesh(0.105, 0.095, 0.24, neckTop), Matrix3D.Identity, white);
+
+        Add(SphereMesh(0.115), Translate(points[1]), white);
+        var shoulderAxis = System.Numerics.Vector3.TransformNormal(PreviewKinematics.JointAxes[1], frames[1]);
+        Add(CylinderMesh(0.078, 0.078, -0.10, 0.10), AlignZ(ToVector(shoulderAxis), points[1]), seam);
+        AddLink(points[1], points[2], 0.058, 1, white);
+
+        Add(SphereMesh(0.098), Translate(points[2]), white);
+        var elbowAxis = System.Numerics.Vector3.TransformNormal(PreviewKinematics.JointAxes[2], frames[2]);
+        Add(CylinderMesh(0.064, 0.064, -0.086, 0.086), AlignZ(ToVector(elbowAxis), points[2]), seam);
+        AddLink(points[2], points[3], 0.046, 1, white);
+
+        var fore = points[3] - points[2];
+        if (fore.Length > 0.06)
+            Add(CylinderMesh(0.052, 0.055, 0, fore.Length * 0.2), AlignZ(fore, points[2] + fore * 0.8), blue);
+
+        Add(SphereMesh(0.058), Translate(points[3]), blue);
+        AddLink(points[3], points[4], 0.04, 1, blue);
+        Add(SphereMesh(0.05), Translate(points[4]), blue);
+        AddLink(points[4], points[5], 0.036, 1, blue);
+        AddLink(points[5], points[6], 0.032, 1, blue);
+
+        var approach = points[6] - points[5];
+        if (approach.LengthSquared < 1e-8) approach = new Vector3D(1, 0, 0);
+        var tool = AlignZ(approach, points[6]);
+        Add(CylinderMesh(0.05, 0.058, -0.075, -0.016), tool, blue);
+        Add(CylinderMesh(0.074, 0.074, -0.016, 0.012), tool, flange);
+        Add(CylinderMesh(0.016, 0.016, 0.01, 0.024), tool, dark);
+
+        var corner = Matrix3D.Identity;
+        corner.Translate(new Vector3D(-1.45, -1.45, -0.15));
+        AddAxes(corner, 0.32, 0.012);
+    }
+
+    private static Vector3D ToVector(System.Numerics.Vector3 v) => new(v.X, v.Y, v.Z);
 
     private void AddBase()
     {

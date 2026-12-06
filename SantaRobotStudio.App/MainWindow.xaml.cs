@@ -77,7 +77,7 @@ public partial class MainWindow : Window
             if (_armed) Disarm("Robot model changed — motion disabled.");
             LivePreview.SetModel(Profile);
             PreviewHint.Text = Profile is { } p
-                ? $"{p.Name}: standard 6-axis view scaled to {p.FlangeReachMm} mm catalog reach — not a calibrated model."
+                ? $"{p.Name}: {(p.Name == "CX7-A901" ? "CX7 likeness" : "standard 6-axis view")} scaled to {p.FlangeReachMm} mm catalog reach — not a calibrated model."
                 : "Standard 6-axis arm — select a robot model to scale it.";
             Controls();
         };

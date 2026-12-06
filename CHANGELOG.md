@@ -20,7 +20,11 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - `app.manifest`: per-monitor DPI awareness (sharp on mixed-scaling monitors), runs as invoker (never needs administrator).
 - Platform test cases RT-05…RT-08 (standard user, DPI, install/uninstall, signature).
 
+- Reproducible builds: `global.json` pins the SDK; NuGet lock files with locked restore on CI; normalized paths on CI.
+- Self-test check that the controller password never appears in the command log.
+
 ### Changed
+- `TestClient --actual-pose` reads the controller address and password from environment variables.
 - Minimum window size lowered to 1024×560 so the app fits small laptop screens at 125–175 % scaling.
 
 ### Fixed

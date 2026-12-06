@@ -72,9 +72,11 @@ Change request ─▶ SI.2 Requirements ─▶ SI.3 Design ─▶ SI.4 Build + u
 | R-04 | Only one developer knows the code | High | Medium | This documentation, the maintenance guide, code review | Project lead |
 | R-05 | UI logic not covered by automated tests | High | Medium | Hardware tests and review; milestone M4 | Developer |
 | R-06 | Network interruption during motion | Medium | High | Timeouts (SRS-N-04), auto-disarm on connection loss, controller stops motion on disconnect (verify in HW-08) | Developer |
+| R-07 | Unauthorized commands from someone on the robot network (the protocol is unencrypted) | Low | Critical | Isolated cell network (User guide §1), controller password, hardware E-stop; see QA-01 Q-04 | Project lead |
 
 ## 7. Planned improvements
 
 1. M4: move the workflow logic from `MainWindow.xaml.cs` into a view-model with unit tests (closes the gap in the SI-03 coverage summary).
 2. Hardware-in-the-loop test run on a spare controller before each release.
 3. Code signing for the release build.
+4. Quality actions Q-01…Q-05 from [QA-01](QA-01-Product-Quality-ISO25010.md) §3 (persistent command log, points autosave, STOP latency measurement, accessibility names).

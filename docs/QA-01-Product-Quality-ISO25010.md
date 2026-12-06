@@ -1,0 +1,133 @@
+# QA-01 Product Quality Model and Assessment (ISO/IEC 25010)
+
+| Item | Value |
+|---|---|
+| Version | 1.0 (2026-12-06) |
+| Product version assessed | 2.0.0 (branch `standard`, commit 066c0ec) |
+| Standard reference | ISO/IEC 25010:2023 (product quality model) · ISO/IEC 12207 6.3.8 · CMMI PPQA |
+
+This document sets out which product quality characteristics matter for Santa Robot Studio, and the evidence for each one. It also records the gaps that are known today. It uses the nine characteristics of ISO/IEC 25010:2023. The 2011 names are given in brackets.
+
+**Rating:** ✅ met with evidence · ⚠ partly met, gap recorded · ❌ not met · n/a not relevant.
+
+## 1. Quality priorities
+
+The software commands moving industrial robots, so the characteristics are ranked:
+
+1. **Safety** and **Reliability**: unintended or unexpected motion is the main hazard (PM-01 R-01).
+2. **Interaction capability**: an operator who misreads the state can cause a hazard too.
+3. **Functional suitability**, **Security**, **Maintainability**.
+4. **Performance efficiency**, **Compatibility**, **Flexibility**.
+
+## 2. Assessment
+
+### 2.1 Functional suitability
+
+| Sub-characteristic | Evidence | Rating |
+|---|---|---|
+| Completeness | All 18 functional requirements (SRS-F-01…18) trace to code (SI-03) | ✅ |
+| Correctness | Unit tests (44), self-test (51 checks) | ⚠ Hardware tests HW-01…10 not yet run |
+| Appropriateness | Workflow follows the operator steps Connect → Enable → Motor → Jog → Teach → Run | ✅ |
+
+### 2.2 Performance efficiency
+
+| Sub-characteristic | Evidence | Rating |
+|---|---|---|
+| Time behaviour | Status polling every 500 ms. Command timeouts: 5 s for ordinary commands, 120 s for motion (SRS-N-04). STOP is sent out of band, without waiting for a running command (SRS-S-05) | ✅ |
+| Resource utilization | Points file limited to 2 MB and 1000 points | ✅ |
+| Capacity | One controller per application instance (by design) | ✅ |
+
+There is no measured STOP latency yet. **Action Q-03:** measure the time from the STOP click to `$Abort` going out in HW-05.
+
+### 2.3 Compatibility
+
+| Sub-characteristic | Evidence | Rating |
+|---|---|---|
+| Co-existence | RC+ must be Offline while the app is connected (User guide §1), and the app detects PROGRAM mode | ✅ |
+| Interoperability | Epson Remote Ethernet protocol (SI-02 §2), with strict reply parsers (SRS-N-03) | ⚠ Tested on one firmware version only (PM-01 R-02) |
+
+### 2.4 Interaction capability (usability)
+
+| Sub-characteristic | Evidence | Rating |
+|---|---|---|
+| Appropriateness recognizability | The status banner says whether the robot can move and what to do next (SRS-N-02) | ✅ |
+| Learnability | User guide SI-06, step indicator ①②③ | ✅ |
+| Operability | `Esc` stops, `T` teaches, Enter connects, buttons on each row | ✅ |
+| User error protection | Confirmations (SRS-S-07), joint-limit check (SRS-S-04), delete confirmation, the password is never saved | ✅ |
+| User engagement | Consistent dark theme, toast after teaching | ✅ |
+| Inclusivity | Status is shown by colour **and** text. No screen-reader names (`AutomationProperties`) set | ⚠ Q-05 |
+| Self-descriptiveness | Tooltips, hints, chips | ✅ |
+
+### 2.5 Reliability
+
+| Sub-characteristic | Evidence | Rating |
+|---|---|---|
+| Faultlessness (maturity) | Warnings are errors, CI gate, 44 unit tests | ⚠ Workflow logic in `MainWindow.xaml.cs` has no unit tests (M4) |
+| Availability | Desktop app, runs on demand | n/a |
+| Fault tolerance | Connection loss disables motion and disconnects. Unknown motor state is reported, not guessed (SRS-S-08) | ✅ |
+| Recoverability | RESET clears the controller error. Points can be exported and imported | ⚠ No autosave of points (Q-02) |
+
+### 2.6 Security
+
+| Sub-characteristic | Evidence | Rating |
+|---|---|---|
+| Confidentiality | The controller password is never written to disk (only the IP and port are saved, in `%AppData%`) | ⚠ The Remote Ethernet protocol sends it in plain text. The robot network must be isolated (Q-04) |
+| Integrity | Imported points are validated (size, count, joint limits) | ✅ |
+| Non-repudiation | No persistent record of the commands sent | ⚠ Q-01 |
+| Accountability | No operator identity is recorded | ⚠ Q-01 |
+| Authenticity | Controller password (`$Login`) | ✅ |
+| Resistance | CI fails on NuGet packages with known vulnerabilities | ✅ |
+
+### 2.7 Maintainability
+
+| Sub-characteristic | Evidence | Rating |
+|---|---|---|
+| Modularity | Separate projects: App (UI), Epson (protocol), Core (models, kinematics) | ✅ |
+| Reusability | `EpsonClient` and `Core` have no UI dependency | ✅ |
+| Analysability | Command log in Diagnostics, design document SI-02, traceability SI-03 | ✅ |
+| Modifiability | `MainWindow.xaml.cs` is 1,282 lines holding both UI and workflow logic | ⚠ M4 |
+| Testability | Protocol and core are unit-tested, with a simulated controller in the self-test | ⚠ UI workflow not testable (M4) |
+
+### 2.8 Flexibility (portability)
+
+| Sub-characteristic | Evidence | Rating |
+|---|---|---|
+| Adaptability | Robot models are profiles in `C8Profile.cs` (SI-07 §5) | ✅ |
+| Installability | Copy the `publish` folder. Needs the .NET 10 Desktop Runtime | ⚠ No installer and no code signing (PM-01 §7) |
+| Replaceability | Points file is plain JSON | ✅ |
+| Scalability | n/a for a single-cell tool | n/a |
+
+### 2.9 Safety (new in 25010:2023)
+
+| Sub-characteristic | Evidence | Rating |
+|---|---|---|
+| Operational constraint | Motion-enable interlock and pre-motion checks (SRS-S-01…03) | ✅ |
+| Risk identification | PM-01 §6 risk table | ✅ |
+| Fail safe | Any fault, disconnect or 2 minutes idle disables motion (SRS-S-02). Hold-to-jog stops on release or focus loss (SRS-S-09) | ✅ |
+| Hazard warning | Red banner for E-stop, safeguard or error. The UI states that STOP is not safety-rated (SRS-S-06) | ✅ |
+| Safe integration | Safety functions stay in the controller and the hardware E-stop. The software is **not** safety-rated (§4) | ✅ by design |
+
+## 3. Quality improvement actions
+
+| ID | Characteristic | Action | Priority |
+|---|---|---|---|
+| Q-01 | Security: accountability | Write the command log to a daily file in `%AppData%\SantaRobotStudio\logs`, with the Windows user name and a timestamp | High |
+| Q-02 | Reliability: recoverability | Autosave the points table, and offer to restore it after a crash | Medium |
+| Q-03 | Performance | Measure STOP latency in HW-05 and record it in the test report | Medium |
+| Q-04 | Security: confidentiality | State in the User guide that the robot must be on an isolated network or VLAN | High (doc only) |
+| Q-05 | Interaction: inclusivity | Add `AutomationProperties.Name` to icon-only buttons (▲ ▼ ✕ ⟳ ▶) | Low |
+| M4 | Maintainability, reliability | Move workflow logic into a view-model with unit tests (PM-01 M4) | High |
+
+Each action goes through change control (CM-01 §5) as a GitHub issue before it is worked on.
+
+## 4. Domain standards: what applies
+
+| Standard | Applies? | Reason / what is done |
+|---|---|---|
+| **IEC 62304** (medical device software lifecycle) | **No** | The product is not a medical device and is not part of one. If it is ever used in a medical device, the project would have to be reclassified (software safety class A/B/C), and it would need ISO 14971 risk management, a SOUP list and the 62304 maintenance process. That is a new project decision, not a document update. |
+| **ISO 10218-1/-2** (industrial robot safety) | Indirectly | Safety requirements are met by the Epson controller, the safety-rated hardware E-stop and the cell safeguarding, not by this software. The software only adds interlocks to reduce risk (SRS-S-01…09). |
+| **ISO 13849-1 / IEC 62061** (functional safety of machinery) | **No** for this software | No safety function is implemented in software. The STOP button is a normal stop, not a safety stop, and the UI says so (SRS-S-06). Any change that would make the software part of a safety function needs a new safety assessment first. |
+| **ISO/IEC 25010** (product quality) | Yes | This document |
+| **ISO/IEC 29110 / 12207 / CMMI** (process) | Yes | [00-Process-Overview](00-Process-Overview.md) |
+
+Re-check this table whenever the intended use changes (for example a new customer domain), and record the decision in a meeting record.

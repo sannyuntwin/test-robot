@@ -10,6 +10,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - GitHub Actions CI: build (warnings as errors), unit tests, self-test.
 - Pull request template with safety review checklist; change request and defect report issue templates.
 - `Directory.Build.props`: single place for the version number and shared build settings.
+- `docs/QA-01`: ISO/IEC 25010 product quality assessment, improvement actions Q-01…Q-05, and the decision on which domain standards apply (IEC 62304 does not).
+- CI step that fails on NuGet packages with known vulnerabilities.
+- User guide: the robot network must be isolated (the protocol is unencrypted).
 
 ### Removed
 - Unused `Class1.cs` stubs, `EpsonBuildTool`, `SantaTelemetry.prg`, old `_backup_*` folders (all kept in git history).

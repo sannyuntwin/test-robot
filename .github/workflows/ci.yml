@@ -26,6 +26,13 @@ jobs:
       - name: Integration self-test (simulated controller)
         run: dotnet run --project SantaRobotStudio.TestClient -c Release --no-build -- --self-test
 
+      - name: Dependency vulnerability check (QA-01 security)
+        shell: pwsh
+        run: |
+          $out = dotnet list SantaRobotStudio.slnx package --vulnerable --include-transitive | Out-String
+          Write-Output $out
+          if ($out -match 'has the following vulnerable packages') { throw 'Vulnerable NuGet packages found' }
+
       - name: Publish test results
         if: always()
         uses: actions/upload-artifact@v4

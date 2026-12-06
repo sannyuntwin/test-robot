@@ -2,6 +2,8 @@
 
 This project follows **ISO/IEC 29110 Basic Profile** (small entities). That profile is a subset of **ISO/IEC 12207** processes, and its practices meet most of **CMMI maturity level 2**. The tables below show where each expectation is met in this repository.
 
+Product quality is assessed against **ISO/IEC 25010** in [QA-01](QA-01-Product-Quality-ISO25010.md). QA-01 §4 also records which domain standards apply. **IEC 62304 does not apply**, because this is not medical-device software. Robot safety is covered by ISO 10218 through the controller and hardware, not by this software.
+
 ## 1. Document index
 
 | ID | Document | Purpose |
@@ -15,6 +17,7 @@ This project follows **ISO/IEC 29110 Basic Profile** (small entities). That prof
 | SI-05 | [Test reports](test-reports/) | Recorded results per release |
 | SI-06 | [User Guide](SI-06-User-Guide.md) | Operator instructions |
 | SI-07 | [Maintenance Guide](SI-07-Maintenance-Guide.md) | Build, release, common changes |
+| QA-01 | [Product Quality (ISO/IEC 25010)](QA-01-Product-Quality-ISO25010.md) | Quality characteristics, evidence, gaps, applicable domain standards |
 | — | [templates/](templates/) | Change request, meeting record, progress record, test report |
 
 ## 2. ISO/IEC 29110 Basic Profile
@@ -48,7 +51,7 @@ This project follows **ISO/IEC 29110 Basic Profile** (small entities). That prof
 | 6.3.4 Risk management | PM-01 §6 |
 | 6.3.5 Configuration management | CM-01, Git, CI |
 | 6.3.6 Information management | `docs/`, README |
-| 6.3.8 Quality assurance | PR checklist, CI gate, reviews |
+| 6.3.8 Quality assurance | PR checklist, CI gate, reviews, QA-01 quality assessment |
 | 6.4.2 / 6.4.3 Stakeholder and system requirements | SI-01 |
 | 6.4.4 / 6.4.5 Architecture and design | SI-02 |
 | 6.4.7 Implementation | Source code, coding rules (CONTRIBUTING.md) |
@@ -79,3 +82,4 @@ This project follows **ISO/IEC 29110 Basic Profile** (small entities). That prof
 3. Run HW-01…HW-10 on the real controller and complete the 2.0.0 test report.
 4. Keep progress and meeting records in `docs/records/`.
 5. Complete M4 (testable view-model) to close the automated-test gap.
+6. Work through the quality actions Q-01…Q-05 in QA-01 §3. Q-04 is already done in the User guide.

@@ -1,0 +1,25 @@
+# Changelog
+
+All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org) (see `docs/CM-01-Configuration-Management.md`).
+
+## [Unreleased]
+
+### Added
+- Lifecycle documentation following ISO/IEC 29110 Basic Profile in `docs/`: project plan, configuration management, requirements (SRS IDs), design, traceability, test plan, user guide, maintenance guide, templates.
+- Unit test project `SantaRobotStudio.Tests` (44 tests, tagged with requirement IDs).
+- GitHub Actions CI: build (warnings as errors), unit tests, self-test.
+- Pull request template with safety review checklist; change request and defect report issue templates.
+- `Directory.Build.props`: single place for the version number and shared build settings.
+
+### Removed
+- Unused `Class1.cs` stubs, `EpsonBuildTool`, `SantaTelemetry.prg`, old `_backup_*` folders (all kept in git history).
+
+### Changed
+- `REMOTE_CONTROL_NOTES.md` moved to `docs/reference/Controller-Setup-and-Protocol.md`.
+
+## [2.0.0] - not yet released (pending hardware tests, see docs/test-reports/TR-2.0.0-2026-12-06.md)
+
+### Changed
+- Redesigned operator UI: Jog & Teach / Run / Diagnostics tabs; status banner with next action and step progress; single motor toggle; speed presets; Joint/World jog tabs; hold-to-move by default; large TEACH POINT button with `T` shortcut; per-row Go / Re-teach / Delete; dark theme shared by all windows.
+- Last controller IP and port are remembered (password is never stored).
+- Live position update is on by default.

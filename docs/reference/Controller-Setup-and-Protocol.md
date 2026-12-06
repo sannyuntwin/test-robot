@@ -1,4 +1,4 @@
-# Santa Robot Studio V1.7 — remote motion
+# Controller setup and remote protocol reference
 
 ## Controller setup (RC+ 8 / RC800)
 - Control device: **Remote Ethernet**, Remote Ethernet enabled on the port in the app (default 5000), password as configured.

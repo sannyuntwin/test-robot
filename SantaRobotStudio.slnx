@@ -3,4 +3,5 @@
   <Project Path="SantaRobotStudio.Core/SantaRobotStudio.Core.csproj" />
   <Project Path="SantaRobotStudio.Epson/SantaRobotStudio.Epson.csproj" />
   <Project Path="SantaRobotStudio.TestClient/SantaRobotStudio.TestClient.csproj" />
+  <Project Path="SantaRobotStudio.Tests/SantaRobotStudio.Tests.csproj" />
 </Solution>

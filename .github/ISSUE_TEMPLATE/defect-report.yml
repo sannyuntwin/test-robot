@@ -1,0 +1,45 @@
+name: Defect report
+description: Something does not work as specified
+labels: [defect]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Software version
+      description: From the window title, e.g. V2.0
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Controller and robot
+      description: e.g. RC800 + C8-A901S, firmware version
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs. actual result
+    validations:
+      required: true
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      options:
+        - "S1 – Safety: unexpected or uncontrolled motion, STOP not working"
+        - "S2 – Major: function unusable, no workaround"
+        - "S3 – Minor: workaround exists"
+        - "S4 – Cosmetic"
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Command log
+      description: Copy from Diagnostics → Command & response log
+      render: text

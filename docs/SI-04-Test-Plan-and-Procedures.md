@@ -1,0 +1,56 @@
+# SI-04 Test Plan and Test Procedures
+
+| Item | Value |
+|---|---|
+| Version | 2.0.0 |
+| Standard reference | ISO/IEC 29110 SI.3.4 / SI.4 / SI.5 (Test cases and test procedures) · ISO/IEC 12207 6.4.7–6.4.9 · CMMI VER / VAL |
+
+## 1. Test levels
+
+| Level | What | Where | When | Pass criterion |
+|---|---|---|---|---|
+| Unit | Parsers, limits, settings, preview kinematics | `SantaRobotStudio.Tests` (xUnit) | Every push and PR (CI) | 100 % pass |
+| Integration | Full `EpsonClient` protocol against a simulated controller: login, status, motor, jog, Go, STOP during motion, hold-jog, programs, reset, logout | `TestClient --self-test` | Every push and PR (CI) | "ALL n TESTS PASSED" and exit code 0 |
+| System / acceptance | Real controller and robot, hardware test cases HW-01 … HW-10 | Robot cell | Before every release, and after any change marked *safety* in the PR | All HW cases pass, recorded in a test report |
+
+## 2. Running the automated tests
+
+```
+dotnet build SantaRobotStudio.slnx
+dotnet test SantaRobotStudio.Tests
+dotnet run --project SantaRobotStudio.TestClient -- --self-test
+```
+
+CI runs the same steps (`.github/workflows/ci.yml`) and stores the results as the `test-results` artifact.
+
+## 3. Hardware test preconditions
+
+* RC800 in AUTO, Remote Ethernet enabled, RC+ disconnected or Offline.
+* Range / XYLim, Tool and Base are configured on the controller. HomeSet is defined.
+* Power LOW, speed 5 % or less, the cell is clear, and the tester holds the hardware E-stop.
+* Two people are present for HW-07 … HW-10.
+
+## 4. Hardware test cases
+
+| ID | Requirement(s) | Steps | Expected result |
+|---|---|---|---|
+| HW-01 | F-01, F-02, F-03 | Enter IP/port/password and press Connect | Header shows "● Connected to ip:port". The model is detected and shown green. The banner says MOTION DISABLED. The chips show AUTO / READY / MOTOR OFF. |
+| HW-02 | F-02, F-04, N-02 | With Live update on, move the robot from the teach pendant (TEACH mode), then return to AUTO | Pose values change. The banner shows NOT READY (TEACH/TEST mode) while in TEACH and returns to the previous state in AUTO. |
+| HW-03 | F-05, S-01, S-03, S-08 | a) Click MOTOR before enabling motion. b) Press ENABLE MOTION and confirm. c) Click MOTOR. d) Click MOTOR again. | a) MOTOR is disabled (needs motion enabled). b) Step 2 ✓. c) The motors switch on and the button turns green "MOTOR ON". Step 3 ✓, banner READY TO MOVE. d) The motors switch off. |
+| HW-04 | F-07 | Step mode: jog J1 +0.1°, then −0.1°. World tab: Z +0.1 mm, then −0.1 mm. | The robot moves in the expected direction by the step. The pose updates. The log shows `JTran` / `Move Here`. |
+| HW-05 | F-07, S-09 | Hold mode: hold J6 + for 2 s and release. Hold again and press Esc while holding. Hold for 31 s. | The robot moves while held and stops after release (≤ 1 segment). Esc stops it and disables motion. It stops at 30 s with the message "30 s limit reached". |
+| HW-06 | F-09, F-10 | Jog to two positions and press T at each. Rename P1. Re-teach P2 with ⟳. Export, delete all, import. | "✓ P1 taught" appears. The rows match the actual pose. The import restores the same values. |
+| HW-07 | F-11, S-07 | Select P1 and click ▶ Go. Answer *No*, then repeat and answer *Yes*. | *No*: nothing moves. *Yes*: the robot moves to P1, and the pose matches P1 within 0.1°. |
+| HW-08 | F-12, S-02, S-05 | Run Tab: start the sequence with "Repeat until STOP". Press Pause, then Continue, then STOP during a move. | Pause holds after the current move. Continue resumes. STOP halts within the controller's stopping distance. Motion is disabled, and the banner leaves READY. |
+| HW-09 | F-06, S-02, S-03, N-02 | With motion enabled, press the hardware E-stop. Release it and press RESET. | Banner E-STOP ACTIVE (red) and motion is auto-disabled. After release and RESET, the banner shows MOTION DISABLED and steps 2/3 reset. |
+| HW-10 | F-13 | Start main function 0 (a known safe test program). Pause, Continue, Stop program. | Task chip RUNNING → PAUSED → RUNNING → IDLE. |
+
+## 5. Recording results
+
+Copy [templates/Test-Report.md](templates/Test-Report.md) to `docs/test-reports/TR-<version>-<yyyy-mm-dd>.md`, fill in every case, and commit it with the release. A failed case becomes a defect issue (GitHub → New issue → *Defect report*).
+
+## 6. Regression rule
+
+* Any change: unit and integration tests in CI.
+* A change marked *safety* in the PR template: also HW-03, HW-05, HW-07, HW-08 and HW-09.
+* Release: all HW cases.

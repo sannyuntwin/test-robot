@@ -1,0 +1,15 @@
+<Project>
+  <!--
+    Shared build settings for every project (configuration item CI-BUILD, see docs/CM-01-Configuration-Management.md).
+    The product version is set ONLY here and is raised as part of each release.
+  -->
+  <PropertyGroup>
+    <Version>2.0.0</Version>
+    <Product>Santa Robot Studio</Product>
+
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+</Project>

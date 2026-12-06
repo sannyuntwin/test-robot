@@ -1,0 +1,39 @@
+name: Change request
+description: Request a new feature or a change in behaviour (ISO/IEC 29110 PM.2 change control)
+labels: [change-request]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Requested change
+      description: What should change, and why is it needed?
+    validations:
+      required: true
+  - type: input
+    id: requester
+    attributes:
+      label: Requested by
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      options: [Low, Medium, High, Urgent]
+    validations:
+      required: true
+  - type: dropdown
+    id: safety
+    attributes:
+      label: Does it affect robot motion, STOP, interlocks or limits?
+      options: ["No", "Yes", "Unsure"]
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: Impact analysis (filled in by the developer)
+      description: Affected requirements (SRS IDs), components, documents, tests, effort and schedule impact.
+  - type: dropdown
+    id: decision
+    attributes:
+      label: Decision (filled in by the project lead)
+      options: [Pending, Approved, Rejected, Deferred]

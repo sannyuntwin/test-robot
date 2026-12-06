@@ -26,7 +26,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ### Changed
 - `TestClient --actual-pose` reads the controller address and password from environment variables.
 - Minimum window size lowered to 1024×560 so the app fits small laptop screens at 125–175 % scaling.
-- Confirmation and error popups use a themed dialog (`AppDialog`) instead of the Windows message box: colour by kind (orange motion, blue edit, red delete/error), action-named buttons ("Move", "Delete"), bullet lists. Cancel stays the default: Enter and Esc never confirm. The crash handler falls back to the Windows message box if the themed dialog fails.
+- Confirmation and error popups use a themed dialog (`AppDialog`) instead of the Windows message box: colour by kind (orange motion, blue edit, red delete/error), action-named buttons ("Move", "Delete"), bullet lists. Cancel stays the default: Enter and Esc never confirm. While a popup is open the main window is blurred and darkened. The crash handler falls back to the Windows message box if the themed dialog fails.
 
 ### Fixed
 - Point-table buttons no longer slide under Import/Export on narrow windows.

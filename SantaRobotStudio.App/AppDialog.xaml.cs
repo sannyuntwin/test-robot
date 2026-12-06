@@ -1,8 +1,10 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
 
 namespace SantaRobotStudio.App;
 
@@ -60,6 +62,40 @@ internal sealed partial class AppDialog : Window
 
         BuildBody(message);
         Loaded += (_, _) => CancelButton.Focus();
+        if (Owner?.Content is UIElement backdrop) DimWhileOpen(backdrop);
+    }
+
+    /// <summary>Blurs and darkens the owner window's content until this dialog closes.</summary>
+    private void DimWhileOpen(UIElement backdrop)
+    {
+        var previousEffect = backdrop.Effect;
+        backdrop.Effect = new BlurEffect { Radius = 6, RenderingBias = RenderingBias.Performance };
+
+        // The adorner layer sits above the content, so the shade itself stays sharp.
+        var layer = AdornerLayer.GetAdornerLayer(backdrop);
+        var shade = layer == null ? null : new ShadeAdorner(backdrop);
+        if (shade != null) layer!.Add(shade);
+
+        Closed += (_, _) =>
+        {
+            backdrop.Effect = previousEffect;
+            if (shade != null) layer!.Remove(shade);
+        };
+    }
+
+    /// <summary>Semi-transparent dark layer drawn over the owner window.</summary>
+    private sealed class ShadeAdorner(UIElement adorned) : Adorner(adorned)
+    {
+        private static readonly Brush Shade = Freeze(new SolidColorBrush(Color.FromArgb(0x8C, 0x02, 0x06, 0x17)));
+
+        protected override void OnRender(DrawingContext drawingContext) =>
+            drawingContext.DrawRectangle(Shade, null, new Rect(RenderSize));
+
+        private static SolidColorBrush Freeze(SolidColorBrush brush)
+        {
+            brush.Freeze();
+            return brush;
+        }
     }
 
     /// <summary>Asks a yes/no question. Returns true only when the operator clicks <paramref name="confirmText"/>.</summary>

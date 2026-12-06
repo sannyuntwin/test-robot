@@ -29,7 +29,7 @@ public sealed class RobotPreview : UserControl
     private readonly TextBlock _readout;
     private readonly Border _frame;
     private readonly List<Point3D> _trailPoints = [];
-    private static readonly double[] Cx7Showcase = [0, 58, -55, 0, -12, 0];
+    private static readonly double[] Cx7Showcase = [0, 64, -62, 0, 0, 0];
     private C8Profile? _profile;
     private bool IsCx7 => string.Equals(_profile?.Name, "CX7-A901", StringComparison.OrdinalIgnoreCase);
     private double[] _pose = new double[6];
@@ -148,10 +148,20 @@ public sealed class RobotPreview : UserControl
         if (IsCx7 && IsZeroPose(_pose) && _caption is not null && _caption.StartsWith("Standby", StringComparison.Ordinal))
             _pose = (double[])Cx7Showcase.Clone();
         double reach = PreviewKinematics.LinkLengths(profile).Skip(1).Sum() / 1000.0;
-        _target = new Vector3D(reach * 0.42, 0, 0.38);
-        _distance = Math.Clamp(reach * 3.15, 3.4, 8);
-        _yaw = 0.85;
-        _pitch = 0.42;
+        if (IsCx7)
+        {
+            _target = new Vector3D(reach * 0.22, 0, 0.52);
+            _distance = Math.Clamp(reach * 2.35, 2.5, 5.5);
+            _yaw = -0.65;
+            _pitch = 0.22;
+        }
+        else
+        {
+            _target = new Vector3D(reach * 0.42, 0, 0.38);
+            _distance = Math.Clamp(reach * 3.15, 3.4, 8);
+            _yaw = 0.85;
+            _pitch = 0.42;
+        }
         ApplyCamera();
         RenderPose(_pose, _caption);
     }
@@ -231,60 +241,88 @@ public sealed class RobotPreview : UserControl
     }
 
     /// <summary>
-    /// Likeness of the CX7-A901: white covers, round pedestal, blue wrist, metal flange.
-    /// Joint motion still comes from the illustrative chain, not a calibrated mesh.
+    /// Likeness of the CX7-A901 product shape. Joints still follow the illustrative chain.
     /// </summary>
     private void RenderCx7(Point3D[] points, System.Numerics.Matrix4x4[] frames)
     {
-        var white = Metal(Color.FromRgb(0xF4, 0xF7, 0xFB), 75);
-        var seam = Metal(Color.FromRgb(0xC5, 0xD0, 0xDC), 25);
-        var blue = Metal(Color.FromRgb(0x2A, 0x56, 0xE8), 60);
-        var flange = Metal(Color.FromRgb(0x3A, 0x41, 0x4B), 45);
-        var dark = Metal(Color.FromRgb(0x1F, 0x29, 0x37), 18);
-        var yellow = Metal(Color.FromRgb(0xF5, 0xC4, 0x3A), 35);
+        var white = Metal(Color.FromRgb(0xF7, 0xF8, 0xFA), 80);
+        var panel = Metal(Color.FromRgb(0xE2, 0xE8, 0xEE), 40);
+        var blue = Metal(Color.FromRgb(0x2F, 0x6B, 0xFF), 55);
+        var silver = Metal(Color.FromRgb(0xC5, 0xCD, 0xD6), 90);
+        var dark = Metal(Color.FromRgb(0x2A, 0x31, 0x3C), 20);
+        var yellow = Metal(Color.FromRgb(0xF6, 0xC1, 0x3A), 30);
 
-        Add(CylinderMesh(0.20, 0.20, -0.045, 0.012), Matrix3D.Identity, white);
-        Add(CylinderMesh(0.155, 0.145, 0.012, 0.30), Matrix3D.Identity, white);
-        Add(BoxMesh(0.05, 0.012, 0.016), Translate(new Point3D(0, -0.150, 0.15)), yellow);
-        foreach (var (x, z) in new (double X, double Z)[] { (-0.07, 0.23), (0.07, 0.23), (-0.07, 0.09), (0.07, 0.09) })
-            Add(SphereMesh(0.012), Translate(new Point3D(x, -0.152, z)), dark);
+        Add(CylinderMesh(0.19, 0.19, -0.03, 0.02), Matrix3D.Identity, white);
+        Add(CylinderMesh(0.148, 0.142, 0.02, 0.27), Matrix3D.Identity, white);
+        Add(CylinderMesh(0.132, 0.132, 0.27, 0.285), Matrix3D.Identity, panel);
+        Add(CylinderMesh(0.108, 0.10, 0.285, Math.Max(0.34, points[1].Z - 0.04)), Matrix3D.Identity, white);
+        Add(BoxMesh(0.055, 0.01, 0.012), Translate(new Point3D(0, -0.146, 0.145)), yellow);
+        foreach (var (x, z) in new (double X, double Z)[] { (-0.055, 0.20), (0.055, 0.20), (-0.055, 0.09), (0.055, 0.09) })
+            Add(SphereMesh(0.011), Translate(new Point3D(x, -0.148, z)), dark);
 
-        double neckTop = Math.Max(0.32, points[1].Z - 0.02);
-        Add(CylinderMesh(0.105, 0.095, 0.24, neckTop), Matrix3D.Identity, white);
+        double upper = Math.Max(0.12, (points[2] - points[1]).Length);
+        double fore = Math.Max(0.10, (points[3] - points[2]).Length);
+        AddHub(frames[1], 0.118, 0.07, white);
+        AddBeam(frames[1], 0.07, upper - 0.12, 0.048, 0.072, white);
+        AddBeam(frames[1], 0.10, upper * 0.45, 0.05, 0.018, panel, 0, 0.056);
 
-        Add(SphereMesh(0.115), Translate(points[1]), white);
-        var shoulderAxis = System.Numerics.Vector3.TransformNormal(PreviewKinematics.JointAxes[1], frames[1]);
-        Add(CylinderMesh(0.078, 0.078, -0.10, 0.10), AlignZ(ToVector(shoulderAxis), points[1]), seam);
-        AddLink(points[1], points[2], 0.058, 1, white);
+        AddHub(frames[2], 0.105, 0.062, white);
+        AddBeam(frames[2], 0.08, Math.Max(0.06, fore - 0.16), 0.04, 0.055, white);
+        AddBeam(frames[2], 0.10, Math.Max(0.04, fore * 0.35), 0.042, 0.012, panel, 0, 0.046);
 
-        Add(SphereMesh(0.098), Translate(points[2]), white);
-        var elbowAxis = System.Numerics.Vector3.TransformNormal(PreviewKinematics.JointAxes[2], frames[2]);
-        Add(CylinderMesh(0.064, 0.064, -0.086, 0.086), AlignZ(ToVector(elbowAxis), points[2]), seam);
-        AddLink(points[2], points[3], 0.046, 1, white);
+        Add(SphereMesh(0.062), Translate(points[3]), blue);
+        double wrist = Math.Max(0.08, (points[6] - points[3]).Length);
+        AddBeam(frames[3], -0.02, Math.Min(0.16, wrist * 0.72), 0.058, 0.064, blue);
+        AddBeam(frames[3], 0.02, 0.055, 0.060, 0.008, white, 0.066, 0);
+        AddBeam(frames[3], 0.085, 0.028, 0.018, 0.012, dark, 0.066, 0);
 
-        var fore = points[3] - points[2];
-        if (fore.Length > 0.06)
-            Add(CylinderMesh(0.052, 0.055, 0, fore.Length * 0.2), AlignZ(fore, points[2] + fore * 0.8), blue);
-
-        Add(SphereMesh(0.058), Translate(points[3]), blue);
-        AddLink(points[3], points[4], 0.04, 1, blue);
-        Add(SphereMesh(0.05), Translate(points[4]), blue);
-        AddLink(points[4], points[5], 0.036, 1, blue);
-        AddLink(points[5], points[6], 0.032, 1, blue);
-
-        var approach = points[6] - points[5];
-        if (approach.LengthSquared < 1e-8) approach = new Vector3D(1, 0, 0);
-        var tool = AlignZ(approach, points[6]);
-        Add(CylinderMesh(0.05, 0.058, -0.075, -0.016), tool, blue);
-        Add(CylinderMesh(0.074, 0.074, -0.016, 0.012), tool, flange);
-        Add(CylinderMesh(0.016, 0.016, 0.01, 0.024), tool, dark);
+        var face = Matrix3D.Identity;
+        face.Rotate(new Quaternion(new Vector3D(0, 1, 0), 90));
+        face.Append(ToView(frames[6]));
+        Add(CylinderMesh(0.058, 0.066, -0.012, 0.006), face, blue);
+        Add(CylinderMesh(0.058, 0.058, 0.006, 0.02), face, silver);
+        Add(CylinderMesh(0.016, 0.016, 0.016, 0.03), face, dark);
+        for (int k = 0; k < 8; k++)
+        {
+            double a = k * Math.PI / 4;
+            Add(SphereMesh(0.007), Translate(FramePoint(frames[6], 22, Math.Cos(a) * 40, Math.Sin(a) * 40)), dark);
+        }
 
         var corner = Matrix3D.Identity;
         corner.Translate(new Vector3D(-1.45, -1.45, -0.15));
         AddAxes(corner, 0.32, 0.012);
     }
 
-    private static Vector3D ToVector(System.Numerics.Vector3 v) => new(v.X, v.Y, v.Z);
+    private void AddHub(System.Numerics.Matrix4x4 frame, double radius, double halfWidth, MaterialGroup material)
+    {
+        var hub = Matrix3D.Identity;
+        hub.Rotate(new Quaternion(new Vector3D(1, 0, 0), -90));
+        hub.Append(ToView(frame));
+        Add(CylinderMesh(radius, radius, -halfWidth, halfWidth), hub, material);
+        Add(CylinderMesh(radius * 0.72, radius * 0.72, -halfWidth - 0.004, halfWidth + 0.004), hub, material);
+    }
+
+    private void AddBeam(System.Numerics.Matrix4x4 frame, double x0, double length, double halfY, double halfZ, MaterialGroup material, double yOffset = 0, double zOffset = 0)
+    {
+        if (length <= 0.01) return;
+        var local = Matrix3D.Identity;
+        local.Rotate(new Quaternion(new Vector3D(0, 1, 0), 90));
+        local.Translate(new Vector3D(x0, yOffset, zOffset));
+        local.Append(ToView(frame));
+        Add(BoxMesh(halfZ, halfY, length), local, material);
+    }
+
+    private static Point3D FramePoint(System.Numerics.Matrix4x4 frame, double xMm, double yMm, double zMm)
+    {
+        var p = System.Numerics.Vector3.Transform(new System.Numerics.Vector3((float)xMm, (float)yMm, (float)zMm), frame);
+        return new Point3D(p.X * 0.001, p.Y * 0.001, p.Z * 0.001);
+    }
+
+    private static Matrix3D ToView(System.Numerics.Matrix4x4 m) => new(
+        m.M11, m.M12, m.M13, m.M14,
+        m.M21, m.M22, m.M23, m.M24,
+        m.M31, m.M32, m.M33, m.M34,
+        m.M41 * 0.001, m.M42 * 0.001, m.M43 * 0.001, m.M44);
 
     private void AddBase()
     {

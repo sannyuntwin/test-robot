@@ -1,0 +1,26 @@
+<!--
+  MSI installer (CM-01 §6, QA-01 §2.12). Not part of SantaRobotStudio.slnx; built by the release workflow:
+
+    dotnet publish SantaRobotStudio.App -c Release -r win-x64 (self-contained) -o publish
+    dotnet build installer/SantaRobotStudio.Installer.wixproj -c Release
+  (exact commands: .github/workflows/release.yml)
+
+  WiX v5 is used on purpose: it is free (MS-RL). WiX v6 and later need the Open Source
+  Maintenance Fee agreement to be accepted for commercial use; that is a project-lead decision.
+-->
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <PropertyGroup>
+    <OutputName>SantaRobotStudio-$(Version)-x64</OutputName>
+    <Platform>x64</Platform>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <PublishDir Condition="'$(PublishDir)' == ''">..\publish\</PublishDir>
+    <DefineConstants>ProductVersion=$(Version);PublishDir=$(PublishDir)</DefineConstants>
+    <!-- ICE43/ICE57 assume ProgramMenuFolder is per-user. In this per-machine package it is the
+         all-users Start menu, so the warnings do not apply (standard WiX guidance). -->
+    <SuppressIces>ICE43;ICE57</SuppressIces>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <BindPath Include="$(PublishDir)" BindName="App" />
+  </ItemGroup>
+</Project>

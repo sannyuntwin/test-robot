@@ -93,7 +93,7 @@ There is no measured STOP latency yet. **Action Q-03:** measure the time from th
 | Sub-characteristic | Evidence | Rating |
 |---|---|---|
 | Adaptability | Robot models are profiles in `C8Profile.cs` (SI-07 §5) | ✅ |
-| Installability | Copy the `publish` folder. Needs the .NET 10 Desktop Runtime | ⚠ No installer and no code signing (PM-01 §7) |
+| Installability | MSI installer, self-contained (no separate .NET runtime needed), built by the release workflow (§2.12) | ⚠ Code signing needs a certificate (§2.12) |
 | Replaceability | Points file is plain JSON | ✅ |
 | Scalability | n/a for a single-cell tool | n/a |
 
@@ -133,6 +133,15 @@ A justified suppression that deliberately differs from the analyzer's advice: `C
 | Flat memory | ✅ protocol layer · ⏳ UI | `--soak 3000`: 3,000 connect/poll/disconnect cycles, 600 of them with the connection dropped. Managed heap +24 KB, OS handles +31, levelling off at cycle 1,800 (thread-pool threads), no linear growth. Runs in CI with 200 cycles. Code review: child windows subscribe only to their own controls; one `LogReceived` subscription per client, released with the client. UI profiler run is RT-02 |
 | Graceful error handling | ✅ | Every button handler catches and reports its own errors. **New:** last-resort handlers in `App.xaml.cs` (UI thread, background tasks, fatal) log the error, send STOP, disable motion and show a clear message, so the app never closes silently. **New:** error log `%AppData%\SantaRobotStudio\logs\errors-<date>.log` (kept 30 days) records connect failures, connection loss, failed commands, STOP failures, unreadable settings and import failures. Checked by launching the app with a corrupt `connection.json`: it started, showed the message and logged the parse error. Network loss on the real robot is RT-03. No USB or serial devices are used |
 
+### 2.12 Windows platform compliance
+
+| Check | Status | Evidence (2026-12-06) |
+|---|---|---|
+| Runs as a standard user | ✅ | `app.manifest` requests `asInvoker`. The app writes only to `%AppData%\SantaRobotStudio` and to files the operator picks. No registry or Program Files writes, no services, and only outgoing TCP (no firewall rule needed). The development account is **not** an administrator (medium integrity), and the app has been run and connected from it. Re-check on the operator PC with RT-05 |
+| Multi-monitor and DPI | ✅ | `app.manifest` declares per-monitor v2 DPI awareness (it was missing: Windows stretched the window as a bitmap on the second monitor). Tested on two monitors (100 % and 125 %): the window reports per-monitor awareness (2), and DPI changes 96 → 120 when moved, rendering sharply on both. All UI is vector (text and glyphs, no bitmaps). The minimum window size was lowered from 1150×680 to 1024×560, so the window fits a 1366×768 screen at 125 % and a 1080p screen at 175 %. At that size STOP, the banner and TEACH stay visible and the panels scroll. A layout bug was fixed where the point-table buttons slid under Import/Export on narrow screens. 4K at 200 % is RT-06 |
+| Clean install and uninstall | ✅ built · ⏳ install test | `installer/` builds an MSI (WiX 5). Per-machine install to `Program Files\Santa Robot Studio`, with 404 files and one Start-menu shortcut. The package writes no registry values of its own; Windows Installer adds only its standard uninstall entry. `MajorUpgrade` replaces older versions. Checked by administrative extraction: all 404 files present, and the extracted program starts. Install and uninstall need an administrator, so they are RT-07. Operator data in `%AppData%` is kept on uninstall, as user data should be |
+| Digital signature | ⚠ prepared | The release workflow signs the program files and the MSI with SHA-256 and an RFC 3161 timestamp, then verifies them, **when** the secrets `SIGN_CERT_PFX_BASE64` and `SIGN_CERT_PASSWORD` are set. Without them it builds an unsigned MSI and shows a warning. Needs a code-signing certificate (Q-07) |
+
 ## 3. Quality improvement actions
 
 | ID | Characteristic | Action | Priority |
@@ -143,6 +152,7 @@ A justified suppression that deliberately differs from the analyzer's advice: `C
 | Q-04 | Security: confidentiality | State in the User guide that the robot must be on an isolated network or VLAN | High (doc only) |
 | Q-05 | Interaction: inclusivity | Add `AutomationProperties.Name` to icon-only buttons (▲ ▼ ✕ ⟳ ▶) | Low |
 | M4 | Maintainability, reliability | Move workflow logic into a view-model with unit tests (PM-01 M4) | High |
+| Q-07 | Security: authenticity | Obtain a code-signing certificate (OV certificate from a CA, or Azure Trusted Signing) and add it as GitHub secrets. Unsigned builds trigger a SmartScreen warning. Reputation builds over the first downloads even when signed | High (before first release to a customer) |
 | Q-06 | Reliability: testability | Turn the self-test's simulated controller into xUnit integration tests, so `EpsonClient` coverage is measured (target ≥ 80 %) | Medium |
 
 Each action goes through change control (CM-01 §5) as a GitHub issue before it is worked on.

@@ -9,6 +9,8 @@
 
 ## 1. Before you start
 
+**Installation.** Run `SantaRobotStudio-<version>-x64.msi`. Installing needs an administrator once; after that any Windows user can run the app from the Start menu, and no "Run as administrator" is needed. Uninstall from *Settings → Apps*. Your last connection address and the error logs in `%AppData%\SantaRobotStudio` are kept.
+
 * Controller set up as in [reference/Controller-Setup-and-Protocol.md](reference/Controller-Setup-and-Protocol.md): Remote Ethernet enabled, AUTO mode, no E-stop, safeguard closed, no error.
 * RC+ is closed or set to *Offline*.
 * PC and controller are on the same network (default controller address 192.168.0.1, port 5000).

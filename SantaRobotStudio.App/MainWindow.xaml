@@ -2,7 +2,7 @@
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:local="clr-namespace:SantaRobotStudio.App"
- Title="Santa Robot Studio | V2.0 | EPSON" Height="920" Width="1500" MinHeight="680" MinWidth="1150" WindowState="Maximized" WindowStartupLocation="CenterScreen"
+ Title="Santa Robot Studio | V2.0 | EPSON" Height="920" Width="1500" MinHeight="560" MinWidth="1024" WindowState="Maximized" WindowStartupLocation="CenterScreen"
  Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}" FontFamily="Segoe UI" FontSize="13">
  <Window.Resources>
   <Style x:Key="Chip" TargetType="TextBlock">
@@ -248,18 +248,20 @@
          <TextBlock x:Name="TeachToastText" Text="✓ taught" Foreground="#BBF7D0" FontWeight="SemiBold"/>
         </Border>
        </Grid>
-       <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+       <!-- Grid, not DockPanel: on narrow screens the edit buttons wrap instead of sliding under Import/Export. -->
+       <Grid DockPanel.Dock="Top" Margin="0,0,0,6">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <WrapPanel Orientation="Horizontal">
+         <Button x:Name="ReteachButton" Content="⟳ Re-teach selected" Click="Reteach_Click" IsEnabled="False"/>
+         <Button Content="▲" Click="MoveUp_Click" ToolTip="Move selected point up" AutomationProperties.Name="Move selected point up"/>
+         <Button Content="▼" Click="MoveDown_Click" ToolTip="Move selected point down" AutomationProperties.Name="Move selected point down"/>
+         <Button Content="Delete" Click="RemovePoint_Click"/>
+        </WrapPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
          <Button Content="Import" Click="ImportPoints_Click" Style="{StaticResource GhostButton}"/>
          <Button Content="Export" Click="ExportPoints_Click" Style="{StaticResource GhostButton}"/>
         </StackPanel>
-        <StackPanel Orientation="Horizontal">
-         <Button x:Name="ReteachButton" Content="⟳ Re-teach selected" Click="Reteach_Click" IsEnabled="False"/>
-         <Button Content="▲" Click="MoveUp_Click" ToolTip="Move selected point up"/>
-         <Button Content="▼" Click="MoveDown_Click" ToolTip="Move selected point down"/>
-         <Button Content="Delete" Click="RemovePoint_Click"/>
-        </StackPanel>
-       </DockPanel>
+       </Grid>
        <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Hint}"
                   Text="▶ Go moves the robot (motion must be enabled). Double-click a row to Go. Edit names, comments and joints directly — limits are re-checked before every move."/>
 

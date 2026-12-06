@@ -16,8 +16,15 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Error log in `%AppData%\SantaRobotStudio\logs` and last-resort error handlers: an unexpected error stops motion, disables it and shows a message instead of closing the app.
 - Soak test `TestClient --soak N` (memory and handle leaks, connection loss), run in CI; runtime test cases RT-01…RT-04 in SI-04.
 - A clear message when the saved connection settings cannot be read.
+- MSI installer (`installer/`, WiX 5, self-contained, per-machine) and a release workflow that signs it when a certificate is configured.
+- `app.manifest`: per-monitor DPI awareness (sharp on mixed-scaling monitors), runs as invoker (never needs administrator).
+- Platform test cases RT-05…RT-08 (standard user, DPI, install/uninstall, signature).
+
+### Changed
+- Minimum window size lowered to 1024×560 so the app fits small laptop screens at 125–175 % scaling.
 
 ### Fixed
+- Point-table buttons no longer slide under Import/Export on narrow windows.
 - Controller reply parsing no longer depends on the PC's regional settings (ordinal and invariant comparisons).
 - Read-loop cancellation source is disposed on disconnect.
 - User guide: the robot network must be isolated (the protocol is unencrypted).

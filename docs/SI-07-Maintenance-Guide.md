@@ -36,11 +36,14 @@ dotnet run --project SantaRobotStudio.App
 
 ## 4. Making a release build
 
+Releases are built by GitHub Actions (`.github/workflows/release.yml`) when a tag `vX.Y.Z` is pushed. The workflow produces a signed, self-contained MSI. To build the same locally:
+
 ```
-dotnet publish SantaRobotStudio.App -c Release -o publish
+dotnet publish SantaRobotStudio.App -c Release -r win-x64 --self-contained true -o publish
+dotnet build installer/SantaRobotStudio.Installer.wixproj -c Release
 ```
 
-Copy the `publish` folder to the operator PC. It needs the .NET 10 Desktop Runtime. The full release procedure is in [CM-01](CM-01-Configuration-Management.md) §6.
+The MSI is written to `installer/bin/x64/Release/`. Never change the `UpgradeCode` in `installer/Package.wxs`. The full release procedure is in [CM-01](CM-01-Configuration-Management.md) §6.
 
 ## 5. Common maintenance tasks
 

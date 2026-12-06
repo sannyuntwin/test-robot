@@ -54,13 +54,14 @@ The version is set **only** in `Directory.Build.props` (`<Version>`), and in the
 2. Set `<Version>` in `Directory.Build.props` and the window title. Move the CHANGELOG *Unreleased* entries under the new version and date.
 3. Run all hardware test cases (SI-04 §4) and commit the test report to `docs/test-reports/`.
 4. The project lead approves the release (records it in the test report §4).
-5. Tag and publish:
+5. Tag:
    ```
    git tag -a v2.0.0 -m "Release 2.0.0"
    git push origin v2.0.0
-   dotnet publish SantaRobotStudio.App -c Release -o publish
    ```
-6. Create a GitHub release from the tag. Attach the zipped `publish` folder, and paste the CHANGELOG section into the release notes.
+6. The **Release** workflow checks that the tag matches `<Version>`, runs all automated tests, builds the self-contained MSI, signs it, and creates the GitHub release with the MSI and its SHA-256. Paste the CHANGELOG section into the release notes.
+
+**Code signing.** Store the certificate as repository secrets: `SIGN_CERT_PFX_BASE64` (the .pfx file, base64-encoded) and `SIGN_CERT_PASSWORD`. Without them the workflow still runs, but the MSI is unsigned and a warning is shown. An unsigned build must not be delivered to a customer.
 
 A tag is never moved or deleted. A fix after a release becomes a new PATCH version.
 

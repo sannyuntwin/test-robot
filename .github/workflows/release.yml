@@ -1,0 +1,88 @@
+# Release build (CM-01 §6): runs when a version tag vX.Y.Z is pushed.
+# Produces a self-contained, signed (when a certificate is configured) MSI and attaches it
+# to a GitHub release. Push a tag only after CI is green and the test report is approved.
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write   # create the GitHub release
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      HAS_CERT: ${{ secrets.SIGN_CERT_PFX_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Check tag matches Directory.Build.props version
+        shell: pwsh
+        run: |
+          $version = ([xml](Get-Content Directory.Build.props)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          if ("v$version" -ne "${{ github.ref_name }}") { throw "Tag ${{ github.ref_name }} does not match <Version>$version</Version>" }
+
+      - name: Verify (build, unit tests, self-test, soak)
+        run: |
+          dotnet build SantaRobotStudio.slnx -c Release
+          dotnet test SantaRobotStudio.Tests -c Release --no-build
+          dotnet run --project SantaRobotStudio.TestClient -c Release --no-build -- --self-test
+          dotnet run --project SantaRobotStudio.TestClient -c Release --no-build -- --soak 200
+
+      - name: Publish self-contained app
+        run: dotnet publish SantaRobotStudio.App -c Release -r win-x64 --self-contained true -o publish
+
+      - name: Import signing certificate
+        if: env.HAS_CERT == 'true'
+        shell: pwsh
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'sign.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String('${{ secrets.SIGN_CERT_PFX_BASE64 }}'))
+          $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' | Sort-Object FullName -Descending | Select-Object -First 1
+          "SIGNTOOL=$($signtool.FullName)" >> $env:GITHUB_ENV
+          "SIGN_PFX=$pfx" >> $env:GITHUB_ENV
+
+      - name: Sign program files
+        if: env.HAS_CERT == 'true'
+        shell: pwsh
+        env:
+          SIGN_PASSWORD: ${{ secrets.SIGN_CERT_PASSWORD }}
+        run: |
+          $files = Get-ChildItem publish -Filter 'SantaRobotStudio.*' -Include *.exe,*.dll -Recurse
+          & $env:SIGNTOOL sign /f $env:SIGN_PFX /p $env:SIGN_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d "Santa Robot Studio" $files.FullName
+          if ($LASTEXITCODE -ne 0) { throw 'Signing failed' }
+
+      - name: Build MSI
+        run: dotnet build installer/SantaRobotStudio.Installer.wixproj -c Release -p:PublishDir=${{ github.workspace }}\publish\
+
+      - name: Sign MSI
+        if: env.HAS_CERT == 'true'
+        shell: pwsh
+        env:
+          SIGN_PASSWORD: ${{ secrets.SIGN_CERT_PASSWORD }}
+        run: |
+          $msi = Get-ChildItem installer/bin -Recurse -Filter *.msi | Select-Object -First 1
+          & $env:SIGNTOOL sign /f $env:SIGN_PFX /p $env:SIGN_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d "Santa Robot Studio" $msi.FullName
+          if ($LASTEXITCODE -ne 0) { throw 'Signing failed' }
+          & $env:SIGNTOOL verify /pa /v $msi.FullName
+          if ($LASTEXITCODE -ne 0) { throw 'Signature verification failed' }
+
+      - name: Warn when unsigned
+        if: env.HAS_CERT != 'true'
+        run: echo "::warning::No signing certificate configured (SIGN_CERT_PFX_BASE64). The MSI is UNSIGNED and SmartScreen will warn operators. See docs/CM-01 section 6."
+
+      - name: Create GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $msi = Get-ChildItem installer/bin -Recurse -Filter *.msi | Select-Object -First 1
+          $hash = (Get-FileHash $msi.FullName -Algorithm SHA256).Hash
+          $notes = "SHA-256 of $($msi.Name): $hash`n`nSee CHANGELOG.md and docs/test-reports/ for this version."
+          gh release create "${{ github.ref_name }}" $msi.FullName --title "Santa Robot Studio ${{ github.ref_name }}" --notes $notes

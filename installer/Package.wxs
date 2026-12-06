@@ -1,0 +1,44 @@
+﻿<!--
+  Santa Robot Studio installer.
+  * Per-machine install into Program Files (installing needs admin once; running never does).
+  * Self-contained: no separate .NET runtime needed on the operator PC.
+  * Uninstall removes every installed file, the Start-menu shortcut and the uninstall entry.
+    Operator data in %AppData%\SantaRobotStudio (last IP/port, error logs) is user data and is kept,
+    as Windows guidelines require; exported points files are never touched.
+  * UpgradeCode must NEVER change: it is how Windows recognises older versions to replace.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Santa Robot Studio"
+           Manufacturer="Santa Robot Studio"
+           Version="$(ProductVersion)"
+           UpgradeCode="5D3C9B8E-2A41-4F6B-9C0E-7E1A2B3C4D5F"
+           Scope="perMachine"
+           Compressed="yes">
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Santa Robot Studio is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="ARPCOMMENTS" Value="Monitoring, jogging and teaching for Epson C8/CX7 robots (RC800). Not a safety function." />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Santa Robot Studio" />
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="Santa Robot Studio" Level="1">
+      <!-- The program file carries the Start-menu shortcut (the file is the component's key path). -->
+      <Component Directory="INSTALLFOLDER">
+        <File Name="SantaRobotStudio.App.exe" Source="!(bindpath.App)SantaRobotStudio.App.exe" KeyPath="yes">
+          <Shortcut Name="Santa Robot Studio"
+                    Description="Epson C8/CX7 robot jogging and teaching"
+                    Directory="ProgramMenuFolder"
+                    WorkingDirectory="INSTALLFOLDER" />
+        </File>
+      </Component>
+      <!-- Every other file of the self-contained publish output. -->
+      <Files Include="!(bindpath.App)**" Directory="INSTALLFOLDER">
+        <Exclude Files="!(bindpath.App)SantaRobotStudio.App.exe" />
+      </Files>
+    </Feature>
+  </Package>
+</Wix>

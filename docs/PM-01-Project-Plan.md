@@ -73,7 +73,6 @@ Change request ─▶ SI.2 Requirements ─▶ SI.3 Design ─▶ SI.4 Build + u
 | R-05 | UI logic not covered by automated tests | High | Medium | Hardware tests and review; milestone M4 | Developer |
 | R-06 | Network interruption during motion | Medium | High | Timeouts (SRS-N-04), auto-disarm on connection loss, controller stops motion on disconnect (verify in HW-08) | Developer |
 | R-07 | Unauthorized commands from someone on the robot network (the protocol is unencrypted) | Low | Critical | Isolated cell network (User guide §1), controller password, hardware E-stop; see QA-01 Q-04 | Project lead |
-| R-08 | Hand control misreads a gesture or the fingertip position and moves the robot to an unintended place | Medium | High | SRS-S-10: work-area box, Low power only, lock-then-thumbs-up, one move per lock, fist / hand out of view / tracker silence sends STOP, operator outside the cell, hardware E-stop; HW-11 | Developer / test operator |
 
 ## 7. Planned improvements
 

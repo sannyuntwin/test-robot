@@ -114,11 +114,6 @@ internal static class SelfTest
             try { await robot.JogCartesianSegmentAsync('U',11); throw new Exception("Expected step error"); }
             catch(ArgumentOutOfRangeException){Check(true,"Reject oversized hold segment");}
 
-            after=await robot.MoveLinearToXyzAsync(400,-50,300,settings);
-            Check(Math.Abs(after.X-400)<1e-9 && Math.Abs(after.Y+50)<1e-9 && Math.Abs(after.Z-300)<1e-9,"Hand target: straight move to X/Y at working Z");
-            try { await robot.MoveLinearToXyzAsync(double.NaN,0,300,settings); throw new Exception("Expected coordinate error"); }
-            catch(ArgumentOutOfRangeException){Check(true,"Hand target: invalid coordinate rejected before sending");}
-
             await robot.HomeAsync(settings);
             Check(true,"Home");
             await robot.StartProgramAsync(0);
@@ -153,26 +148,6 @@ internal static class SelfTest
             await server2.WaitAsync(TimeSpan.FromSeconds(5));
             Check(log.Count>0 && !log.Any(l=>l.Contains("Pa55word-test",StringComparison.Ordinal)),"Password masked in command log");
         } finally {listener2.Stop();}
-        // Hand tracker messages (HandTracker/hand_tracker.py, protocol v1). No robot involved.
-        var palmJson=Encoding.ASCII.GetBytes("{\"v\":1,\"seq\":7,\"t\":1.0,\"fps\":29.5,\"hand\":true,\"gesture\":\"OPEN_PALM\",\"raw\":\"OPEN_PALM\",\"handedness\":\"Right\",\"score\":0.97,\"palm\":[0.5125,0.6525],\"index_tip\":[0.44,0.42],\"point_dir\":[0.0,-1.0],\"size\":0.22,\"landmarks\":[[0.5,0.8],[0.43,0.75],[0.38,0.7],[0.33,0.66],[0.28,0.62],[0.44,0.6],[0.44,0.54],[0.44,0.48],[0.44,0.42],[0.5,0.58],[0.5,0.52],[0.5,0.46],[0.5,0.4],[0.56,0.6],[0.56,0.54],[0.56,0.48],[0.56,0.42],[0.61,0.63],[0.61,0.57],[0.61,0.51],[0.61,0.45]]}");
-        var palm=GestureFrame.Parse(palmJson,DateTime.UtcNow);
-        Check(palm.HandPresent && palm.Gesture==HandGesture.OpenPalm && palm.DeadmanHeld && palm.Landmarks.Count==21 && palm.Sequence==7,"Gesture message parse (open palm)");
-        var noHand=GestureFrame.Parse(Encoding.ASCII.GetBytes("{\"v\":1,\"seq\":8,\"t\":1.0,\"fps\":30,\"hand\":false,\"gesture\":\"NONE\",\"raw\":\"NONE\"}"),DateTime.UtcNow);
-        Check(!noHand.HandPresent && !noHand.DeadmanHeld,"Gesture message parse (no hand = released)");
-        try { GestureFrame.Parse(Encoding.ASCII.GetBytes("{\"v\":2,\"hand\":false}"),DateTime.UtcNow); throw new Exception("Expected version rejection"); }
-        catch(FormatException){Check(true,"Reject unknown gesture protocol version");}
-        Check(!GestureReceiver.IsFresh(palm with { ReceivedUtc=DateTime.UtcNow.AddSeconds(-1) },DateTime.UtcNow),"Stale gesture frame is not fresh");
-        using(var receiver=new GestureReceiver(0))
-        {
-            var got=new TaskCompletionSource<GestureFrame>(TaskCreationOptions.RunContinuationsAsynchronously);
-            receiver.FrameReceived+=f=>got.TrySetResult(f);
-            receiver.Start();
-            using var sender=new UdpClient();
-            await sender.SendAsync(Encoding.ASCII.GetBytes("not json"),new IPEndPoint(IPAddress.Loopback,receiver.BoundPort));
-            await sender.SendAsync(palmJson,new IPEndPoint(IPAddress.Loopback,receiver.BoundPort));
-            var frame=await got.Task.WaitAsync(TimeSpan.FromSeconds(3));
-            Check(frame.Gesture==HandGesture.OpenPalm && receiver.Rejected==1,"Gesture UDP receiver (loopback)");
-        }
         Console.WriteLine($"ALL {count} TESTS PASSED (simulated controller only)");
     }
 
@@ -225,16 +200,6 @@ internal static class SelfTest
                     {
                         var parts=spel[6..].Split(',');
                         joints[int.Parse(parts[0].Trim(),CultureInfo.InvariantCulture)-1]+=double.Parse(parts[1],CultureInfo.InvariantCulture);
-                        await Reply("#Execute,0");
-                    }
-                    else if(spel.StartsWith("Move Here :"))
-                    {
-                        // Absolute: Move Here :X(..) :Y(..) :Z(..)
-                        foreach(var part in spel[10..].Split(':',StringSplitOptions.RemoveEmptyEntries))
-                        {
-                            var a=part.Trim();
-                            cart["XYZUVW".IndexOf(a[0])]=double.Parse(a[2..^1],CultureInfo.InvariantCulture);
-                        }
                         await Reply("#Execute,0");
                     }
                     else if(spel.StartsWith("Move Here "))

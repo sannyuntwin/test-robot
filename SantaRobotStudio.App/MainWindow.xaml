@@ -54,7 +54,6 @@
    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
     <Button Content="Offline workspace" Click="Offline_Click" Style="{StaticResource GhostButton}"/>
     <Button Content="Commissioning" Click="Commissioning_Click" Style="{StaticResource GhostButton}"/>
-    <Button Content="✋ Hand control" Click="HandControl_Click" Style="{StaticResource GhostButton}" ToolTip="Point with your hand (laptop camera, MediaPipe) to move the robot. Moves need ENABLE MOTION and ALLOW HAND MOVES."/>
    </StackPanel>
   </Grid>
 

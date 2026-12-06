@@ -39,11 +39,21 @@ public partial class App : Application
 
         if (MainWindow is MainWindow main) main.OnUnexpectedError();
 
-        MessageBox.Show(
+        var text =
             "An unexpected error occurred. Robot motion was stopped and motion is disabled.\n\n" +
             e.Exception.Message + "\n\n" +
             "Details were written to:\n" + ErrorLog.Folder + "\n\n" +
-            "Check the robot, then enable motion again. If the error repeats, restart the application.",
-            "Santa Robot Studio: unexpected error", MessageBoxButton.OK, MessageBoxImage.Error);
+            "Check the robot, then enable motion again. If the error repeats, restart the application.";
+        const string title = "Santa Robot Studio: unexpected error";
+        try
+        {
+            AppDialog.Show(MainWindow, title, text, DialogKind.Error);
+        }
+        catch (Exception dialogError)
+        {
+            // The UI itself may be the problem: fall back to the native dialog, which always works.
+            ErrorLog.Write("Error dialog failed", dialogError);
+            MessageBox.Show(text, title, MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 }

@@ -352,9 +352,9 @@ public partial class MainWindow : Window
             Disarm("Motion auto-disabled after 2 minutes without a motion command.");
     }
 
-    private bool Confirm(string text, string title = "Confirm robot motion") =>
-        MessageBox.Show(this, text, title, MessageBoxButton.YesNo, MessageBoxImage.Warning,
-            MessageBoxResult.No) == MessageBoxResult.Yes;
+    private bool Confirm(string text, string confirmText, string title = "Confirm robot motion",
+        DialogKind kind = DialogKind.Motion) =>
+        AppDialog.Confirm(this, title, text, confirmText, kind);
 
     /// <summary>Waits for a background status poll to finish, then marks the UI busy.</summary>
     private async Task<bool> BeginBusyAsync()
@@ -586,7 +586,7 @@ public partial class MainWindow : Window
                 "• The hardware emergency stop is within reach.\n" +
                 "• Tool, base and controller limits (Range/XYLim) are configured.\n\n" +
                 "The software STOP button is not a safety-rated stop.",
-                "Enable motion"))
+                "Enable motion", "Enable motion"))
         {
             ArmToggle.IsChecked = false;
             return;
@@ -639,7 +639,7 @@ public partial class MainWindow : Window
     {
         if (!Confirm("Switch to HIGH power?\n\nFull speed and acceleration become available. " +
                      "Only use this with the safeguard closed and the program verified at low power.",
-                     "High power"))
+                     "Switch to high power", "High power"))
             HighPower.IsChecked = false;
         UpdateSpeedText();
     }
@@ -805,7 +805,7 @@ public partial class MainWindow : Window
     private async void Home_Click(object sender, RoutedEventArgs e)
     {
         var settings = Settings;
-        if (!Confirm($"Move to the controller HOME position?\n{settings}")) return;
+        if (!Confirm($"Move to the controller HOME position?\n{settings}", "Move to home")) return;
         await RunAsync("Home", async (r, ct) =>
         {
             await r.HomeAsync(settings, ct);
@@ -956,7 +956,7 @@ public partial class MainWindow : Window
     private async void Reteach_Click(object sender, RoutedEventArgs e)
     {
         if (SelectedPoint is not { } row) { Message.Text = "Select a point first."; return; }
-        if (!Confirm($"Replace {row.Name} with the robot's current position?", "Re-teach point")) return;
+        if (!Confirm($"Replace {row.Name} with the robot's current position?", "Replace point", "Re-teach point", DialogKind.Question)) return;
         try
         {
             CommitGridEdits();
@@ -1015,8 +1015,7 @@ public partial class MainWindow : Window
     {
         if (RowOf(sender) is not { } row) return;
         SelectPoint(row);
-        if (MessageBox.Show(this, $"Delete point {row.Name}?", "Delete point", MessageBoxButton.YesNo,
-                MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (!Confirm($"Delete point {row.Name}?\nThis cannot be undone.", "Delete", "Delete point", DialogKind.Danger)) return;
         RemovePoint_Click(sender, e);
     }
 
@@ -1125,7 +1124,7 @@ public partial class MainWindow : Window
         if (Profile is not { } profile) { Message.Text = "Select the robot model."; return; }
         var q = point.JointArray();
         var settings = Settings;
-        if (!Confirm($"Joint move (Go) to {point.Name}?\n{point.Describe()}\n{settings}")) return;
+        if (!Confirm($"Joint move (Go) to {point.Name}?\n{point.Describe()}\n{settings}", "Move")) return;
         await RunAsync($"Move to {point.Name}", async (r, ct) =>
         {
             await r.MoveToJointsAsync(q, profile, settings, ct);
@@ -1145,7 +1144,7 @@ public partial class MainWindow : Window
         bool loop = LoopSequence.IsChecked == true;
         var settings = Settings;
         if (!Confirm($"Run {points.Length} points in order{(loop ? ", repeating until STOP" : "")}?\n" +
-                     $"First move: Go to {points[0].Name}\n{settings}")) return;
+                     $"First move: Go to {points[0].Name}\n{settings}", "Run sequence")) return;
 
         await RunAsync("Sequence", async (r, ct) =>
         {
@@ -1188,7 +1187,7 @@ public partial class MainWindow : Window
     {
         if (!int.TryParse(ProgramNumber.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int fn) || fn < 0 || fn > 63)
         { Message.Text = "Main function number must be 0–63."; return; }
-        if (!Confirm($"Start controller main function {fn}?\nThe controller program defines its own motion and speed.")) return;
+        if (!Confirm($"Start controller main function {fn}?\nThe controller program defines its own motion and speed.", "Start program")) return;
         await RunAsync($"Start program {fn}", async (r, _) =>
         {
             await r.StartProgramAsync(fn);

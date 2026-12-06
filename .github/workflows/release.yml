@@ -59,7 +59,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Signing failed' }
 
       - name: Build MSI
-        run: dotnet build installer/SantaRobotStudio.Installer.wixproj -c Release -p:PublishDir=${{ github.workspace }}\publish\
+        run: dotnet build installer/SantaRobotStudio.Installer.wixproj -c Release -p:PublishDir=${{ github.workspace }}/publish/
 
       - name: Sign MSI
         if: env.HAS_CERT == 'true'

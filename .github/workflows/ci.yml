@@ -39,7 +39,7 @@ jobs:
       - name: Installer builds (MSI validation)
         run: |
           dotnet publish SantaRobotStudio.App -c Release -r win-x64 --self-contained true -o publish
-          dotnet build installer/SantaRobotStudio.Installer.wixproj -c Release -p:PublishDir=${{ github.workspace }}\publish
+          dotnet build installer/SantaRobotStudio.Installer.wixproj -c Release -p:PublishDir=${{ github.workspace }}/publish/
       - name: Publish test results
         if: always()
         uses: actions/upload-artifact@v4

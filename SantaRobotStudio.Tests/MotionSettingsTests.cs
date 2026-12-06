@@ -24,8 +24,8 @@ public class MotionSettingsTests
     [Fact, Trait(Req.Trait, "SRS-F-08")]
     public void Description_states_power_mode()
     {
-        Assert.StartsWith("Power LOW", new MotionSettings(5, 5, false).ToString());
-        Assert.StartsWith("Power HIGH", new MotionSettings(5, 5, true).ToString());
+        Assert.StartsWith("Power LOW", new MotionSettings(5, 5, false).ToString(), StringComparison.Ordinal);
+        Assert.StartsWith("Power HIGH", new MotionSettings(5, 5, true).ToString(), StringComparison.Ordinal);
     }
 
     [Fact, Trait(Req.Trait, "SRS-F-07")]

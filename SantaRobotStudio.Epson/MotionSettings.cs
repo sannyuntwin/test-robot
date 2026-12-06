@@ -32,4 +32,9 @@ public sealed record MotionSettings(int SpeedPercent, int AccelPercent, bool Hig
 /// The controller reported a fault, or a command result could not be confirmed.
 /// Motion state is uncertain; the UI disables motion when this is raised.
 /// </summary>
-public sealed class RobotFaultException(string message) : Exception(message);
+public sealed class RobotFaultException : Exception
+{
+    public RobotFaultException() { }
+    public RobotFaultException(string message) : base(message) { }
+    public RobotFaultException(string message, Exception innerException) : base(message, innerException) { }
+}

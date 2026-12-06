@@ -1,4 +1,4 @@
-﻿
+
 using SantaRobotStudio.Epson;
 
 if (args.Contains("--actual-pose"))
@@ -32,7 +32,7 @@ Console.Write("Robot IP: ");
 string ip = Console.ReadLine() ?? "192.168.0.1";
 
 Console.Write("Port: ");
-int port = int.Parse(Console.ReadLine() ?? "5000");
+int port = int.Parse(Console.ReadLine() ?? "5000", System.Globalization.CultureInfo.InvariantCulture);
 
 Console.Write("Password: ");
 

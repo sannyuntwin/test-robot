@@ -12,6 +12,11 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - `Directory.Build.props`: single place for the version number and shared build settings.
 - `docs/QA-01`: ISO/IEC 25010 product quality assessment, improvement actions Q-01…Q-05, and the decision on which domain standards apply (IEC 62304 does not).
 - CI step that fails on NuGet packages with known vulnerabilities.
+- All .NET analyzer rules enabled (`AnalysisMode=All`) with a documented `.editorconfig`; CI collects code coverage.
+
+### Fixed
+- Controller reply parsing no longer depends on the PC's regional settings (ordinal and invariant comparisons).
+- Read-loop cancellation source is disposed on disconnect.
 - User guide: the robot network must be isolated (the protocol is unencrypted).
 
 ### Removed

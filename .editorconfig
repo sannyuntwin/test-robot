@@ -1,0 +1,67 @@
+# Static analysis policy (QA-01 §2.7, CONTRIBUTING.md).
+# Directory.Build.props enables every .NET analyzer rule (AnalysisMode=All) and treats
+# warnings as errors. A rule may be switched off here ONLY with a written reason.
+# Single findings are suppressed in code with a justification comment, never silently.
+root = true
+
+[*]
+charset = utf-8
+indent_style = space
+insert_final_newline = true
+
+[*.cs]
+indent_size = 4
+
+# ---- Rules disabled for the whole solution -------------------------------------------
+
+# CA2007 ConfigureAwait: WPF code must resume on the UI thread. The Epson client is only
+# used from this app; adding ConfigureAwait(false) to ~100 awaits in safety-relevant
+# protocol code is a risky change with no benefit here.
+dotnet_diagnostic.CA2007.severity = none
+
+# CA1031 Catch general exception: UI event handlers and best-effort clean-up (logout,
+# abort) must never crash the operator UI. Each such catch reports the error to the
+# operator or is a documented best-effort path.
+dotnet_diagnostic.CA1031.severity = none
+
+# CA1062 Validate public arguments: nullable reference types (Nullable=enable, warnings
+# as errors) already prevent null arguments at compile time.
+dotnet_diagnostic.CA1062.severity = none
+
+# CA1303 Localized literals: the UI is English only (SI-01 scope). No resource files.
+dotnet_diagnostic.CA1303.severity = none
+
+# CA1515 Make types internal: applications, not reusable packages; tests use the types.
+dotnet_diagnostic.CA1515.severity = none
+
+# CA1003 Use EventHandler<T>: EpsonClient.LogReceived is a simple log callback;
+# changing the signature gives no benefit to this single-consumer API.
+dotnet_diagnostic.CA1003.severity = none
+
+# CA1724 Type name conflicts with namespace: "App" is the WPF convention
+# (SantaRobotStudio.App.App).
+dotnet_diagnostic.CA1724.severity = none
+
+# CA1034 Nested types: small records local to one window (OfflineStudio).
+dotnet_diagnostic.CA1034.severity = none
+
+# CA1508 Dead conditional code: false positive in EpsonClient.StopAllAsync, where the
+# failure is assigned inside a catch block that the analysis does not follow.
+dotnet_diagnostic.CA1508.severity = none
+
+# ---- Test code -----------------------------------------------------------------------
+
+[SantaRobotStudio.Tests/**.cs]
+# xUnit naming convention: Method_condition_result.
+dotnet_diagnostic.CA1707.severity = none
+
+[SantaRobotStudio.TestClient/**.cs]
+# Console test tool and controller simulator: not shipped to operators.
+# Plain exceptions mark failed checks; the simulator is short-lived and owns its objects
+# for the whole test run.
+dotnet_diagnostic.CA2201.severity = none
+dotnet_diagnostic.CA2000.severity = none
+dotnet_diagnostic.CA2025.severity = none
+dotnet_diagnostic.CA1307.severity = none
+dotnet_diagnostic.CA1310.severity = none
+dotnet_diagnostic.CA1849.severity = none

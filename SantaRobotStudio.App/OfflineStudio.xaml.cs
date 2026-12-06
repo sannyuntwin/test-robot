@@ -8,6 +8,8 @@ using SantaRobotStudio.Core;
 
 namespace SantaRobotStudio.App;
 
+// _play is disposed in the finally block of the playback that created it; Closed cancels it.
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable", Justification = "Disposed when playback ends.")]
 public partial class OfflineStudio : Window
 {
     public sealed class Point
@@ -110,7 +112,7 @@ public partial class OfflineStudio : Window
             var items = Snapshot();
             var d = new SaveFileDialog { Filter="JSON workspace|*.json", FileName="robot-workspace.json" };
             if (d.ShowDialog(this)==true) {
-                File.WriteAllText(d.FileName,JsonSerializer.Serialize(items,new JsonSerializerOptions{WriteIndented=true}));
+                File.WriteAllText(d.FileName,JsonSerializer.Serialize(items,MainWindow.IndentedJson));
                 Info.Text="Workspace saved.";
             }
         } catch(Exception ex){ Info.Text=ex.Message; }

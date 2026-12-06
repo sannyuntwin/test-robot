@@ -12,4 +12,10 @@ public sealed class EpsonException : Exception
         Command = command;
         ErrorCode = errorCode;
     }
+
+    public EpsonException() : this(string.Empty, 0) { }
+
+    public EpsonException(string message) : base(message) { Command = string.Empty; }
+
+    public EpsonException(string message, Exception innerException) : base(message, innerException) { Command = string.Empty; }
 }

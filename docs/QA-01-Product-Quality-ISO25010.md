@@ -62,7 +62,7 @@ There is no measured STOP latency yet. **Action Q-03:** measure the time from th
 
 | Sub-characteristic | Evidence | Rating |
 |---|---|---|
-| Faultlessness (maturity) | Warnings are errors, CI gate, 44 unit tests | ⚠ Workflow logic in `MainWindow.xaml.cs` has no unit tests (M4) |
+| Faultlessness (maturity) | Warnings are errors, all .NET analyzer rules on (`AnalysisMode=All`, §2.10), CI gate, 44 unit tests | ⚠ Workflow logic in `MainWindow.xaml.cs` has no unit tests (M4) |
 | Availability | Desktop app, runs on demand | n/a |
 | Fault tolerance | Connection loss disables motion and disconnects. Unknown motor state is reported, not guessed (SRS-S-08) | ✅ |
 | Recoverability | RESET clears the controller error. Points can be exported and imported | ⚠ No autosave of points (Q-02) |
@@ -107,6 +107,24 @@ There is no measured STOP latency yet. **Action Q-03:** measure the time from th
 | Hazard warning | Red banner for E-stop, safeguard or error. The UI states that STOP is not safety-rated (SRS-S-06) | ✅ |
 | Safe integration | Safety functions stay in the controller and the hardware E-stop. The software is **not** safety-rated (§4) | ✅ by design |
 
+### 2.10 Code and build quality checks (automated)
+
+| Check | Status | Evidence |
+|---|---|---|
+| Zero compiler warnings | ✅ | `TreatWarningsAsErrors` in `Directory.Build.props` (all projects) |
+| Static code analysis | ✅ | `AnalysisMode=All`. Every rule that is switched off has a written reason in `.editorconfig`, and every single suppression has a justification in the code. The first run (2026-12-06) found about 300 warnings: 2/3 were the ConfigureAwait rule, which is wrong for WPF, and the rest were fixed or justified (see below) |
+| Dependency vulnerabilities | ✅ | CI step `dotnet list package --vulnerable` |
+| Unit tests in CI on every commit | ✅ | GitHub Actions, 44 tests plus the 51-check self-test |
+| Test coverage of critical logic | ⚠ | Line coverage measured in CI (Cobertura, attached to each run). On 2026-12-06: reply parsers (`EpsonStatus`, `EpsonPose`, `EpsonLivePose`) and `MotionSettings` 100 %, `C8Profile` 95 %, `PreviewKinematics` 71 %, `EpsonClient` 25 % (network paths are exercised by the self-test, which is not measured), App 0 % |
+| Clean separation (no logic in `.xaml.cs`) | ❌ | `MainWindow.xaml.cs` (1,282 lines) holds the workflow: arming, interlock checks before calls, jog, teach, sequences. Action M4 |
+
+Real defects the analyzers found and that were fixed:
+* Culture-dependent `StartsWith` in the controller reply parsers (`ReadRobotModelAsync`, position reads) and `int.Parse` of the error code in `EpsonStatus`. On a PC with some regional settings, valid replies could have been rejected or misread.
+* The read-loop `CancellationTokenSource` was not disposed on disconnect (a small leak on every reconnect).
+* Exception types missing their standard constructors. `JsonSerializerOptions` was created on every save.
+
+A justified suppression that deliberately differs from the analyzer's advice: `CA1849` on STOP. `Cancel()` stays synchronous so that the abort fires immediately.
+
 ## 3. Quality improvement actions
 
 | ID | Characteristic | Action | Priority |
@@ -117,6 +135,7 @@ There is no measured STOP latency yet. **Action Q-03:** measure the time from th
 | Q-04 | Security: confidentiality | State in the User guide that the robot must be on an isolated network or VLAN | High (doc only) |
 | Q-05 | Interaction: inclusivity | Add `AutomationProperties.Name` to icon-only buttons (▲ ▼ ✕ ⟳ ▶) | Low |
 | M4 | Maintainability, reliability | Move workflow logic into a view-model with unit tests (PM-01 M4) | High |
+| Q-06 | Reliability: testability | Turn the self-test's simulated controller into xUnit integration tests, so `EpsonClient` coverage is measured (target ≥ 80 %) | Medium |
 
 Each action goes through change control (CM-01 §5) as a GitHub issue before it is worked on.
 

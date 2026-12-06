@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.IO;
@@ -25,7 +26,7 @@ public partial class CommissioningWindow : Window
             _last=pose;
             State.Text=$"Ready {status.Ready} | Auto {status.Auto} | Error {status.ErrorCode:D4} | Motor {(motor.HasValue?(motor.Value?"ON":"OFF"):"unknown")}";
             Pose.Text=FormattableString.Invariant($"XYZ {pose.X:F3}, {pose.Y:F3}, {pose.Z:F3} | UVW {pose.U:F3}, {pose.V:F3}, {pose.W:F3}\nJoints {pose.J1:F3}, {pose.J2:F3}, {pose.J3:F3}, {pose.J4:F3}, {pose.J5:F3}, {pose.J6:F3}");
-            Info.Text="Actual snapshot received at "+DateTime.Now.ToString("HH:mm:ss");
+            Info.Text="Actual snapshot received at "+DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
         }catch(Exception ex){State.Text="Unavailable: "+ex.Message;}
         finally{_busy=false;}
     }
@@ -40,5 +41,5 @@ public partial class CommissioningWindow : Window
     private void Clear_Click(object s,RoutedEventArgs e)
     {_plan.Clear();_points.Clear();Points.Items.Clear();_last=null;Info.Text="Plan cleared.";}
     private void Export_Click(object s,RoutedEventArgs e)
-    {try{var d=new SaveFileDialog{Filter="Review JSON|*.json",FileName="commissioning-review.json"};if(d.ShowDialog(this)==true){File.WriteAllText(d.FileName,JsonSerializer.Serialize(new{Purpose="Review only - not executable",Created=DateTimeOffset.Now,Actions=_plan,Points=_points},new JsonSerializerOptions{WriteIndented=true}));Info.Text="Review plan exported.";}}catch(Exception ex){Info.Text=ex.Message;}}
+    {try{var d=new SaveFileDialog{Filter="Review JSON|*.json",FileName="commissioning-review.json"};if(d.ShowDialog(this)==true){File.WriteAllText(d.FileName,JsonSerializer.Serialize(new{Purpose="Review only - not executable",Created=DateTimeOffset.Now,Actions=_plan,Points=_points},MainWindow.IndentedJson));Info.Text="Review plan exported.";}}catch(Exception ex){Info.Text=ex.Message;}}
 }

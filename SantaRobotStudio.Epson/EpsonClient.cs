@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net.Sockets;
 using System.Text;
@@ -22,10 +24,18 @@ public sealed class EpsonClient : IAsyncDisposable
     public const double MaxLinearStepMm = 50;
     public const double MaxOrientationStepDeg = 10;
 
+    private static readonly SearchValues<char> LineBreaks = SearchValues.Create("\r\n");
+    private static readonly SearchValues<char> VariableNameForbidden = SearchValues.Create("\r\n,\"");
+
     private readonly object _gate = new();
     private readonly Dictionary<string, Queue<TaskCompletionSource<string>>> _pending =
         new(StringComparer.OrdinalIgnoreCase);
+    // Never disposed on purpose: a STOP or late reply may still be waiting on them while the
+    // client is disposed, and SemaphoreSlim only holds unmanaged resources once
+    // AvailableWaitHandle is used (it is not).
+    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "See comment above.")]
     private readonly SemaphoreSlim _commandLock = new(1, 1);
+    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "See comment above.")]
     private readonly SemaphoreSlim _writeLock = new(1, 1);
 
     private TcpClient? _client;
@@ -52,7 +62,7 @@ public sealed class EpsonClient : IAsyncDisposable
 
     public async Task ConnectAsync(string ip, int port, string password)
     {
-        if (password.IndexOfAny(new[] { '\r', '\n' }) >= 0)
+        if (password.AsSpan().IndexOfAny(LineBreaks) >= 0)
             throw new ArgumentException("Invalid password characters.");
 
         await DisconnectAsync();
@@ -77,7 +87,10 @@ public sealed class EpsonClient : IAsyncDisposable
                 _readCts = readCts;
             }
 
+            // The read loop ends by cancellation in CloseTransport before the reader is disposed.
+#pragma warning disable CA2025
             _ = Task.Run(() => ReadLoopAsync(reader, readCts.Token));
+#pragma warning restore CA2025
 
             string response = await SendAsync(
                 string.IsNullOrEmpty(password) ? "$Login" : $"$Login,{password}");
@@ -325,6 +338,7 @@ public sealed class EpsonClient : IAsyncDisposable
         }
 
         try { readCts?.Cancel(); } catch { }
+        readCts?.Dispose();
 
         var error = reason ?? new IOException("Connection closed.");
         foreach (var waiter in waiters) waiter.TrySetException(error);
@@ -351,7 +365,7 @@ public sealed class EpsonClient : IAsyncDisposable
 
     public async Task<string> GetVariableAsync(string name)
     {
-        if (string.IsNullOrWhiteSpace(name) || name.IndexOfAny(new[] { '\r', '\n', ',', '"' }) >= 0)
+        if (string.IsNullOrWhiteSpace(name) || name.AsSpan().IndexOfAny(VariableNameForbidden) >= 0)
             throw new ArgumentException("Invalid variable name.");
 
         string response = await SendAsync($"$GetVariable,{name}");
@@ -381,7 +395,7 @@ public sealed class EpsonClient : IAsyncDisposable
 
     private static string Shorten(string reply)
     {
-        var flat = reply.Replace("\r", "\\r").Replace("\n", "\\n");
+        var flat = reply.Replace("\r", "\\r", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal);
         return flat.Length <= 60 ? flat : flat[..60] + "…";
     }
 
@@ -390,7 +404,7 @@ public sealed class EpsonClient : IAsyncDisposable
     {
         var reply = await ExecuteAsync("Print RobotModel$");
         const string prefix = "#Execute,\"";
-        if (!reply.StartsWith(prefix) || !reply.EndsWith('"'))
+        if (!reply.StartsWith(prefix, StringComparison.Ordinal) || !reply.EndsWith('"'))
             throw new FormatException("Unexpected robot model response.");
         var model = reply[prefix.Length..^1].Trim();
         if (model.Length == 0) throw new FormatException("Empty robot model.");
@@ -434,7 +448,7 @@ public sealed class EpsonClient : IAsyncDisposable
         static string ParseSix(string response)
         {
             const string prefix = "#Execute,\"";
-            if (!response.StartsWith(prefix) || !response.EndsWith('"'))
+            if (!response.StartsWith(prefix, StringComparison.Ordinal) || !response.EndsWith('"'))
                 throw new FormatException("Invalid position response.");
             var parts = response[prefix.Length..^1].Split((char[]?)null,
                 StringSplitOptions.RemoveEmptyEntries);
@@ -447,7 +461,7 @@ public sealed class EpsonClient : IAsyncDisposable
 
     public async Task<bool> ReadIoAsync(int bit, bool memory = false)
     {
-        if (bit < 0) throw new ArgumentOutOfRangeException(nameof(bit));
+        ArgumentOutOfRangeException.ThrowIfNegative(bit);
         string cmd = memory ? "GetMemIO" : "GetIO";
         string response = await SendAsync(FormattableString.Invariant($"${cmd},{bit}"));
         return response.Split(',')[1] switch
@@ -567,7 +581,7 @@ public sealed class EpsonClient : IAsyncDisposable
         MotionSettings settings, CancellationToken ct = default)
     {
         axis = char.ToUpperInvariant(axis);
-        if ("XYZUVW".IndexOf(axis) < 0)
+        if (!"XYZUVW".Contains(axis, StringComparison.Ordinal))
             throw new ArgumentOutOfRangeException(nameof(axis), "Axis must be X, Y, Z, U, V or W.");
         bool linear = axis is 'X' or 'Y' or 'Z';
         double max = linear ? MaxLinearStepMm : MaxOrientationStepDeg;
@@ -617,7 +631,7 @@ public sealed class EpsonClient : IAsyncDisposable
     public async Task JogCartesianSegmentAsync(char axis, double delta, CancellationToken ct = default)
     {
         axis = char.ToUpperInvariant(axis);
-        if ("XYZUVW".IndexOf(axis) < 0)
+        if (!"XYZUVW".Contains(axis, StringComparison.Ordinal))
             throw new ArgumentOutOfRangeException(nameof(axis), "Axis must be X, Y, Z, U, V or W.");
         bool linear = axis is 'X' or 'Y' or 'Z';
         double max = linear ? MaxLinearStepMm : MaxOrientationStepDeg;

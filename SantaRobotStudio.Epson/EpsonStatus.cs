@@ -1,3 +1,4 @@
+using System.Globalization;
 
 namespace SantaRobotStudio.Epson;
 
@@ -52,7 +53,7 @@ public sealed class EpsonStatus
             Running      = bits[9] == '1',
             Ready        = bits[10] == '1',
 
-            ErrorCode = int.Parse(parts[2])
+            ErrorCode = int.Parse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture)
         };
     }
 }

@@ -14,6 +14,9 @@ using SantaRobotStudio.Epson;
 
 namespace SantaRobotStudio.App;
 
+// The controller client is disposed asynchronously in DisconnectCoreAsync (on Disconnect and window close);
+// a WPF Window has no synchronous Dispose point for an async-disposable field.
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable", Justification = "Disposed in DisconnectCoreAsync.")]
 public partial class MainWindow : Window
 {
     private static readonly TimeSpan ArmTimeout = TimeSpan.FromMinutes(2);
@@ -55,6 +58,7 @@ public partial class MainWindow : Window
 
     private readonly ObservableCollection<PointRow> _points = [];
     private int _pointNumber;
+    internal static readonly JsonSerializerOptions IndentedJson = new() { WriteIndented = true };
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(2.5) };
     private RadioButton[] _speedPresets = [];
@@ -294,8 +298,8 @@ public partial class MainWindow : Window
             : s is { Safeguard: true } ? ("SAFEGUARD OPEN", "Close the safety door, then press RESET.", RedBrush)
             : s is { Error: true } or { SeriousError: true } ? ($"CONTROLLER ERROR {s.ErrorCode:D4}", "Fix the cause, then press RESET.", RedBrush)
             : reason == null ? ("READY TO MOVE", "Motor on and motion enabled — jog, teach or run.", GreenBrush)
-            : reason.StartsWith("Press ENABLE MOTION") ? ("MOTION DISABLED", "Step 2: press ENABLE MOTION. You can already teach points without it.", AmberBrush)
-            : reason.StartsWith("Motors are OFF") ? ("MOTOR OFF", "Step 3: press MOTOR to turn the motors on.", AmberBrush)
+            : reason.StartsWith("Press ENABLE MOTION", StringComparison.Ordinal) ? ("MOTION DISABLED", "Step 2: press ENABLE MOTION. You can already teach points without it.", AmberBrush)
+            : reason.StartsWith("Motors are OFF", StringComparison.Ordinal) ? ("MOTOR OFF", "Step 3: press MOTOR to turn the motors on.", AmberBrush)
             : ("NOT READY TO MOVE", reason, AmberBrush);
 
         BannerTitle.Text = title;
@@ -326,7 +330,7 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Remembers the last controller address (never the password).</summary>
-    private void SaveConnectionSettings(string ip, int port)
+    private static void SaveConnectionSettings(string ip, int port)
     {
         try
         {
@@ -420,7 +424,7 @@ public partial class MainWindow : Window
     private void AppendLog(string line)
     {
         if (HidePolling.IsChecked == true &&
-            (line.Contains("GetStatus") || line.Contains("Motor(1)") || MotorReply.IsMatch(line)))
+            (line.Contains("GetStatus", StringComparison.Ordinal) || line.Contains("Motor(1)", StringComparison.Ordinal) || MotorReply.IsMatch(line)))
             return;
         if (CommandLog.Text.Length > 25000) CommandLog.Clear();
         CommandLog.AppendText($"{DateTime.Now:HH:mm:ss.fff} {line}\n");
@@ -704,7 +708,10 @@ public partial class MainWindow : Window
     {
         _holdActive = false;
         _sequencePaused = false;
+        // Synchronous on purpose: the abort registered on this token must fire now, not later.
+#pragma warning disable CA1849
         _motionCts?.Cancel();
+#pragma warning restore CA1849
         if (_armed) Disarm($"{source}: STOP — motion disabled.");
         var robot = _robot;
         if (robot == null) return;
@@ -769,7 +776,7 @@ public partial class MainWindow : Window
             catch (Exception ex) when (ex is EpsonException or FormatException) { }
             return null;
         }, needsArm: false);
-        if (_status is { } s && Message.Text.EndsWith("done."))
+        if (_status is { } s && Message.Text.EndsWith("done.", StringComparison.Ordinal))
             Message.Text = s.Error || s.SeriousError || s.EStop || s.Safeguard
                 ? $"Reset sent, but the controller still reports {(s.EStop ? "E-stop" : s.Safeguard ? "safeguard open" : $"error {s.ErrorCode:D4}")}. Release the E-stop / close the safeguard / fix the cause, then press RESET again."
                 : "Reset done — controller clear. Press ENABLE MOTION to continue.";
@@ -881,7 +888,7 @@ public partial class MainWindow : Window
 
         _holdActive = false;
         if (stopReason != null) Message.Text = $"{label}: {stopReason}";
-        else if (segments > 0 && Message.Text.EndsWith("done.")) Message.Text = $"{label}: {segments} segment(s), released.";
+        else if (segments > 0 && Message.Text.EndsWith("done.", StringComparison.Ordinal)) Message.Text = $"{label}: {segments} segment(s), released.";
         Controls();
     }
 
@@ -1030,7 +1037,7 @@ public partial class MainWindow : Window
                     Pose = new { p.X, p.Y, p.Z, p.U, p.V, p.W, p.J1, p.J2, p.J3, p.J4, p.J5, p.J6 }
                 }).ToArray()
             };
-            File.WriteAllText(dialog.FileName, JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(dialog.FileName, JsonSerializer.Serialize(payload, IndentedJson));
             Message.Text = $"{_points.Count} points exported.";
         }
         catch (Exception ex) { Message.Text = ex.Message; }

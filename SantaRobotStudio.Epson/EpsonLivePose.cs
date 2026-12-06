@@ -6,7 +6,7 @@ public sealed record EpsonLivePose(long Sequence, EpsonPose Pose)
     public static EpsonLivePose Parse(string payload)
     {
         var value=payload.Trim().Trim('"');
-        var comma=value.IndexOf(',');
+        var comma=value.IndexOf(',', StringComparison.Ordinal);
         if(comma<1 || !long.TryParse(value[..comma].Trim(),NumberStyles.Integer,CultureInfo.InvariantCulture,out var seq) || seq<=0)
             throw new FormatException("Missing valid telemetry sequence.");
         return new EpsonLivePose(seq,EpsonPose.Parse(value[(comma+1)..]));

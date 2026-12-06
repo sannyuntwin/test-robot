@@ -1,68 +1,525 @@
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Media3D;
-using System.Windows.Controls;
 using SantaRobotStudio.Core;
 
 namespace SantaRobotStudio.App;
 
-// Illustrative geometry only: links scaled to the selected model's catalog reach
-// (PreviewKinematics.LinkLengths). Not a calibrated model of the robot.
-public sealed class RobotPreview : Viewport3D
+/// <summary>
+/// Standard 6-axis view driven by <see cref="PreviewKinematics"/>.
+/// Link lengths follow the selected model. Not a calibrated C8.
+/// </summary>
+public sealed class RobotPreview : UserControl
 {
-    private static readonly Vector3D[] Axes = [new(0,0,1),new(0,1,0),new(0,1,0),new(0,0,1),new(0,1,0),new(0,0,1)];
-    private readonly Model3DGroup _arm = new();
-    private double[] _lengths = [];
+    private static readonly Color[] JointColors =
+    [
+        Color.FromRgb(0xFB, 0x92, 0x3C),
+        Color.FromRgb(0x38, 0xBD, 0xF8),
+        Color.FromRgb(0xA7, 0x8B, 0xFA),
+        Color.FromRgb(0x34, 0xD3, 0x99),
+        Color.FromRgb(0xFB, 0xBF, 0x24),
+        Color.FromRgb(0xF4, 0x72, 0xB6)
+    ];
+
+    private readonly Model3DGroup _robot = new();
+    private readonly Model3DGroup _trail = new();
+    private readonly PerspectiveCamera _camera;
+    private readonly TextBlock _readout;
+    private readonly Border _frame;
+    private readonly List<Point3D> _trailPoints = [];
+    private C8Profile? _profile;
     private double[] _pose = new double[6];
-    private double _scale = 1;
+    private string? _caption;
+    private Point3D _tcp = new(0, 0, 1.2);
+    private Point _lastMouse;
+    private bool _orbiting;
+    private bool _panning;
+    private double _yaw = 0.85;
+    private double _pitch = 0.42;
+    private double _distance = 5.2;
+    private Vector3D _target = new(0.7, 0, 0.4);
 
     public RobotPreview()
     {
+        _camera = new PerspectiveCamera
+        {
+            FieldOfView = 34,
+            NearPlaneDistance = 0.05,
+            FarPlaneDistance = 80,
+            UpDirection = new Vector3D(0, 0, 1)
+        };
+
         var scene = new Model3DGroup();
-        scene.Children.Add(new AmbientLight(Colors.Gray));
-        scene.Children.Add(new DirectionalLight(Colors.White,new Vector3D(-1,2,-3)));
-        scene.Children.Add(_arm);
-        Children.Add(new ModelVisual3D { Content=scene });
-        SetModel(null);
+        scene.Children.Add(new AmbientLight(Color.FromRgb(0x5B, 0x6B, 0x80)));
+        scene.Children.Add(new DirectionalLight(Colors.White, new Vector3D(-0.6, 0.8, -1)));
+        scene.Children.Add(new DirectionalLight(Color.FromRgb(0x93, 0xC5, 0xFD), new Vector3D(1, -0.4, -0.3)));
+        scene.Children.Add(new DirectionalLight(Color.FromRgb(0xFB, 0x92, 0x3C), new Vector3D(-0.2, -1, -0.4)));
+        scene.Children.Add(_robot);
+        scene.Children.Add(_trail);
+        AddStage(scene);
+
+        var viewport = new Viewport3D { Camera = _camera, ClipToBounds = true };
+        viewport.Children.Add(new ModelVisual3D { Content = scene });
+
+        _readout = new TextBlock
+        {
+            FontFamily = new FontFamily("Consolas"),
+            FontSize = 12,
+            Foreground = new SolidColorBrush(Color.FromRgb(0xE2, 0xE8, 0xF0)),
+            LineHeight = 16
+        };
+
+        var hud = new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(0xC0, 0x0B, 0x12, 0x20)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0x33, 0x41, 0x55)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(10, 8, 10, 8),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(10),
+            IsHitTestVisible = false,
+            Child = _readout
+        };
+
+        var views = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(10)
+        };
+        views.Children.Add(ViewButton("Iso", () => SetView(0.85, 0.42, _distance)));
+        views.Children.Add(ViewButton("Front", () => SetView(0, 0.16, _distance)));
+        views.Children.Add(ViewButton("Side", () => SetView(Math.PI / 2, 0.2, _distance)));
+        views.Children.Add(ViewButton("Top", () => SetView(0.4, 1.25, _distance * 1.15)));
+        views.Children.Add(ViewButton("Frame", FrameArm));
+
+        var hint = new TextBlock
+        {
+            Text = "Drag to orbit   ·   right-drag to pan   ·   wheel to zoom",
+            FontSize = 11,
+            Foreground = new SolidColorBrush(Color.FromRgb(0x64, 0x74, 0x8B)),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(12, 0, 0, 10),
+            IsHitTestVisible = false
+        };
+
+        var root = new Grid();
+        root.Children.Add(viewport);
+        root.Children.Add(hud);
+        root.Children.Add(hint);
+        root.Children.Add(views);
+
+        _frame = new Border
+        {
+            Background = new SolidColorBrush(Color.FromRgb(0x07, 0x0D, 0x18)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0x33, 0x41, 0x55)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            ClipToBounds = true,
+            Child = root
+        };
+        Content = _frame;
+
+        MouseLeftButtonDown += (_, e) => BeginDrag(e, orbit: true);
+        MouseRightButtonDown += (_, e) => BeginDrag(e, orbit: false);
+        MouseLeftButtonUp += (_, _) => EndDrag();
+        MouseRightButtonUp += (_, _) => EndDrag();
+        MouseMove += OnMouseMove;
+        LostMouseCapture += (_, _) => { _orbiting = false; _panning = false; };
+        MouseWheel += OnWheel;
+        MouseDoubleClick += (_, _) => SetView(0.85, 0.42, _distance);
+
+        ApplyCamera();
+        ShowStandby();
     }
 
-    /// <summary>Shows the arm proportions for <paramref name="profile"/> (null: generic arm) and redraws the last pose.</summary>
+    /// <summary>Scales the arm to <paramref name="profile"/> (null: generic arm) and redraws the last pose.</summary>
     public void SetModel(C8Profile? profile)
     {
-        _lengths = PreviewKinematics.LinkLengths(profile).Select(l => l / 1000.0).ToArray();
-        // Frame the camera to the arm's straight-up height; the generic arm (2.13 m) keeps the original view.
-        _scale = _lengths.Sum() / 2.13;
-        Camera = new PerspectiveCamera(new Point3D(4*_scale,-6*_scale,4*_scale),new Vector3D(-4,6,-3),new Vector3D(0,0,1),42);
-        RenderPose(_pose);
+        _profile = profile;
+        double reach = PreviewKinematics.LinkLengths(profile).Skip(1).Sum() / 1000.0;
+        _target = new Vector3D(reach * 0.42, 0, 0.38);
+        _distance = Math.Clamp(reach * 3.15, 3.4, 8);
+        _yaw = 0.85;
+        _pitch = 0.42;
+        ApplyCamera();
+        RenderPose(_pose, _caption);
     }
 
-    public void RenderPose(double[] q)
+    public void ShowStandby()
     {
+        _trailPoints.Clear();
+        RenderPose(new double[6], "Standby — waiting for a live position");
+    }
+
+    public void RenderPose(double[] q, string? worldLine = null)
+    {
+        if (q.Length != 6 || q.Any(v => !double.IsFinite(v))) return;
         _pose = (double[])q.Clone();
-        _arm.Children.Clear();
-        var t = Matrix3D.Identity;
-        double w = 0.12 * _scale;
-        _arm.Children.Add(Box(Matrix3D.Identity,0.34*_scale,0.34*_scale,0.12*_scale,Colors.DimGray));
-        for(int i=0;i<6;i++)
+        _caption = worldLine;
+
+        _robot.Children.Clear();
+        AddBase();
+
+        var frames = PreviewKinematics.Frames(q, _profile);
+        var points = new Point3D[7];
+        for (int i = 0; i < 6; i++) points[i] = ToPoint(frames[i].Translation);
+        points[6] = ToPoint(frames[6].Translation);
+        double scale = Math.Clamp(PreviewKinematics.LinkLengths(_profile).Skip(1).Sum() / 1680.0, 0.5, 1.35);
+
+        for (int i = 0; i < 6; i++)
         {
-            var rotation = Matrix3D.Identity;
-            rotation.Rotate(new Quaternion(Axes[i],q[i]));
-            rotation.Append(t);
-            t=rotation;
-            _arm.Children.Add(Box(t,w,w,_lengths[i],i%2==0?Colors.Orange:Colors.LightGray));
-            var advance=Matrix3D.Identity;
-            advance.Translate(new Vector3D(0,0,_lengths[i]));
-            advance.Append(t);
-            t=advance;
+            var color = JointColors[i];
+            double radius = (0.058 - i * 0.005) * scale;
+            var axis = System.Numerics.Vector3.TransformNormal(PreviewKinematics.JointAxes[i], frames[i]);
+            var span = points[i + 1] - points[i];
+            Add(AnnulusMesh(scale), AlignZ(new Vector3D(axis.X, axis.Y, axis.Z), points[i]), Metal(color, 18));
+            Add(SphereMesh(radius + 0.012), Translate(points[i]), Metal(color, 28));
+            double collar = Math.Min(0.045 * scale, Math.Max(0.01, span.Length * 0.22));
+            Add(CylinderMesh(radius * 1.25, radius * 1.25, 0, collar), AlignZ(span, points[i]), Metal(color, 24));
+            AddLink(points[i], points[i + 1], radius, scale, Metal(Color.FromRgb(0xCB, 0xD5, 0xE1), 55));
+        }
+
+        var approach = points[6] - points[5];
+        var tool = AlignZ(approach, points[6]);
+        Add(CylinderMesh(0.078 * scale, 0.078 * scale, -0.055 * scale, -0.02 * scale), tool, Metal(Color.FromRgb(0xE2, 0xE8, 0xF0), 70));
+        Add(CylinderMesh(0.028 * scale, 0.012 * scale, -0.02 * scale, 0.045 * scale), tool, Metal(Color.FromRgb(0xF8, 0xFA, 0xFC), 80));
+        AddAxes(tool, 0.22 * scale, 0.012 * scale);
+        var tcp = points[6];
+        _tcp = tcp;
+        Add(SphereMesh(0.028 * scale), Translate(tcp), Metal(Colors.White, 40));
+        RememberTrail(tcp);
+
+        bool floor = false;
+        try { floor = PreviewKinematics.FloorWarning(q, _profile); }
+        catch (ArgumentException) { }
+
+        var tcpPreview = PreviewKinematics.Forward(q, _profile);
+        var joints = string.Join("\n", Enumerable.Range(0, 6).Select(i =>
+            FormattableString.Invariant($"J{i + 1}  {q[i],7:F2}°")));
+        var position = worldLine ?? FormattableString.Invariant(
+            $"Preview TCP  {tcpPreview.X:F0}  {tcpPreview.Y:F0}  {tcpPreview.Z:F0} mm");
+        _readout.Text = position + "\n" + joints + (floor ? "\nFloor warning" : "");
+        _readout.Foreground = new SolidColorBrush(floor
+            ? Color.FromRgb(0xFB, 0xBF, 0x24)
+            : Color.FromRgb(0xE2, 0xE8, 0xF0));
+        _frame.BorderBrush = new SolidColorBrush(floor
+            ? Color.FromRgb(0xF5, 0x9E, 0x0B)
+            : Color.FromRgb(0x33, 0x41, 0x55));
+    }
+
+    private void AddBase()
+    {
+        var plate = Metal(Color.FromRgb(0x33, 0x41, 0x55), 12);
+        var pedestal = Metal(Color.FromRgb(0x47, 0x55, 0x69), 30);
+        Add(CylinderMesh(0.34, 0.36, -0.16, -0.1), Matrix3D.Identity, plate);
+        Add(CylinderMesh(0.16, 0.18, -0.1, 0.02), Matrix3D.Identity, pedestal);
+        var corner = Matrix3D.Identity;
+        corner.Translate(new Vector3D(-1.45, -1.45, -0.15));
+        AddAxes(corner, 0.32, 0.012);
+    }
+
+    private void AddStage(Model3DGroup scene)
+    {
+        var floor = new GeometryModel3D(CylinderMesh(2.15, 2.15, -0.17, -0.155),
+            new DiffuseMaterial(new SolidColorBrush(Color.FromRgb(0x11, 0x18, 0x28))))
+        { BackMaterial = new DiffuseMaterial(new SolidColorBrush(Color.FromRgb(0x11, 0x18, 0x28))) };
+        scene.Children.Add(floor);
+
+        var minor = Metal(Color.FromRgb(0x1E, 0x29, 0x3B), 4);
+        var major = Metal(Color.FromRgb(0x33, 0x41, 0x55), 6);
+        for (int i = -8; i <= 8; i++)
+        {
+            double p = i * 0.25;
+            var mat = i % 4 == 0 ? major : minor;
+            double h = i % 4 == 0 ? 0.008 : 0.004;
+            Add(BoxMesh(2.0, h, 0.004), Translate(new Point3D(0, p, -0.15)), mat, scene);
+            Add(BoxMesh(h, 2.0, 0.004), Translate(new Point3D(p, 0, -0.15)), mat, scene);
         }
     }
-    private static GeometryModel3D Box(Matrix3D transform,double x,double y,double z,Color color)
+
+    private void RememberTrail(Point3D tcp)
     {
-        var m=new MeshGeometry3D();
-        Point3D[] p=[new(-x,-y,0),new(x,-y,0),new(x,y,0),new(-x,y,0),new(-x,-y,z),new(x,-y,z),new(x,y,z),new(-x,y,z)];
-        foreach(var v in p)m.Positions.Add(transform.Transform(v));
-        foreach(int n in new[]{0,2,1,0,3,2,4,5,6,4,6,7,0,1,5,0,5,4,1,2,6,1,6,5,2,3,7,2,7,6,3,0,4,3,4,7})m.TriangleIndices.Add(n);
-        var mat=new DiffuseMaterial(new SolidColorBrush(color));
-        return new GeometryModel3D(m,mat){BackMaterial=mat};
+        if (_trailPoints.Count > 0)
+        {
+            var last = _trailPoints[^1];
+            var jump = (tcp - last).Length;
+            if (jump < 0.015) return;
+            if (jump > 0.85) _trailPoints.Clear();
+        }
+        _trailPoints.Add(tcp);
+        if (_trailPoints.Count > 36) _trailPoints.RemoveAt(0);
+
+        _trail.Children.Clear();
+        var dot = SphereMesh(0.018);
+        for (int i = 0; i < _trailPoints.Count; i++)
+        {
+            byte alpha = (byte)(70 + 180 * i / _trailPoints.Count);
+            Add(dot, Translate(_trailPoints[i]),
+                new DiffuseMaterial(new SolidColorBrush(Color.FromArgb(alpha, 0xFB, 0x92, 0x3C))), _trail);
+        }
+    }
+
+    private void AddAxes(Matrix3D frame, double length, double radius)
+    {
+        var x = Matrix3D.Identity;
+        x.Rotate(new Quaternion(new Vector3D(0, 1, 0), 90));
+        x.Append(frame);
+        Add(CylinderMesh(radius, radius * 0.2, 0, length), x, Metal(Color.FromRgb(0xF8, 0x71, 0x71), 30));
+        var y = Matrix3D.Identity;
+        y.Rotate(new Quaternion(new Vector3D(1, 0, 0), -90));
+        y.Append(frame);
+        Add(CylinderMesh(radius, radius * 0.2, 0, length), y, Metal(Color.FromRgb(0x4A, 0xDE, 0x80), 30));
+        Add(CylinderMesh(radius, radius * 0.2, 0, length), frame, Metal(Color.FromRgb(0x60, 0xA5, 0xFA), 30));
+    }
+
+    private void FrameArm()
+    {
+        _target = new Vector3D(_tcp.X, _tcp.Y, Math.Max(0.35, _tcp.Z));
+        ApplyCamera();
+    }
+
+    private void SetView(double yaw, double pitch, double distance)
+    {
+        _yaw = yaw;
+        _pitch = pitch;
+        _distance = distance;
+        ApplyCamera();
+    }
+
+    private void BeginDrag(MouseButtonEventArgs e, bool orbit)
+    {
+        _lastMouse = e.GetPosition(this);
+        _orbiting = orbit;
+        _panning = !orbit;
+        CaptureMouse();
+        Cursor = orbit ? Cursors.SizeAll : Cursors.ScrollAll;
+    }
+
+    private void EndDrag()
+    {
+        _orbiting = false;
+        _panning = false;
+        ReleaseMouseCapture();
+        Cursor = Cursors.Arrow;
+    }
+
+    private void OnMouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_orbiting && !_panning) return;
+        var p = e.GetPosition(this);
+        var dx = p.X - _lastMouse.X;
+        var dy = p.Y - _lastMouse.Y;
+        _lastMouse = p;
+        if (_orbiting)
+        {
+            _yaw -= dx * 0.008;
+            _pitch = Math.Clamp(_pitch - dy * 0.006, -0.2, 1.35);
+        }
+        else
+        {
+            var look = _camera.LookDirection;
+            look.Normalize();
+            var up = _camera.UpDirection;
+            up.Normalize();
+            var right = Vector3D.CrossProduct(look, up);
+            right.Normalize();
+            double pan = _distance * 0.0022;
+            _target += right * (-dx * pan) + up * (dy * pan);
+        }
+        ApplyCamera();
+    }
+
+    private void OnWheel(object sender, MouseWheelEventArgs e)
+    {
+        _distance = Math.Clamp(_distance * (e.Delta > 0 ? 0.9 : 1.1), 1.6, 22);
+        ApplyCamera();
+        e.Handled = true;
+    }
+
+    private void ApplyCamera()
+    {
+        double cp = Math.Cos(_pitch);
+        var eye = new Point3D(
+            _target.X + _distance * cp * Math.Sin(_yaw),
+            _target.Y - _distance * cp * Math.Cos(_yaw),
+            _target.Z + _distance * Math.Sin(_pitch));
+        _camera.Position = eye;
+        _camera.LookDirection = new Vector3D(_target.X - eye.X, _target.Y - eye.Y, _target.Z - eye.Z);
+        _camera.UpDirection = new Vector3D(0, 0, 1);
+    }
+
+    private void Add(MeshGeometry3D mesh, Matrix3D transform, Material material, Model3DGroup? group = null)
+    {
+        var moved = new MeshGeometry3D();
+        foreach (var p in mesh.Positions) moved.Positions.Add(transform.Transform(p));
+        foreach (var i in mesh.TriangleIndices) moved.TriangleIndices.Add(i);
+        (group ?? _robot).Children.Add(new GeometryModel3D(moved, material) { BackMaterial = material });
+    }
+
+    private static MaterialGroup Metal(Color color, double shine)
+    {
+        var group = new MaterialGroup();
+        group.Children.Add(new DiffuseMaterial(new SolidColorBrush(color)));
+        group.Children.Add(new SpecularMaterial(new SolidColorBrush(Color.FromArgb(210, 255, 255, 255)), shine));
+        return group;
+    }
+
+    private static Matrix3D Translate(Point3D p)
+    {
+        var m = Matrix3D.Identity;
+        m.Translate(new Vector3D(p.X, p.Y, p.Z));
+        return m;
+    }
+
+    private void AddLink(Point3D from, Point3D to, double radius, double scale, Material material)
+    {
+        var span = to - from;
+        double len = span.Length;
+        if (len < 0.03) return;
+        double z0 = Math.Min(0.04 * scale, len * 0.2);
+        double z1 = Math.Max(z0 + 0.01, len - 0.02 * scale);
+        Add(CylinderMesh(radius, radius * 0.86, z0, z1), AlignZ(span, from), material);
+    }
+
+    private static Point3D ToPoint(System.Numerics.Vector3 p) => new(p.X * 0.001, p.Y * 0.001, p.Z * 0.001);
+
+    private static Matrix3D AlignZ(Vector3D direction, Point3D origin)
+    {
+        var m = Matrix3D.Identity;
+        if (direction.LengthSquared < 1e-8) direction = new Vector3D(0, 0, 1);
+        direction.Normalize();
+        var axis = Vector3D.CrossProduct(new Vector3D(0, 0, 1), direction);
+        double dot = Math.Clamp(direction.Z, -1, 1);
+        if (axis.LengthSquared < 1e-8)
+        {
+            if (dot < 0) m.Rotate(new Quaternion(new Vector3D(0, 1, 0), 180));
+        }
+        else
+        {
+            axis.Normalize();
+            m.Rotate(new Quaternion(axis, Math.Acos(dot) * 180 / Math.PI));
+        }
+        m.Translate(new Vector3D(origin.X, origin.Y, origin.Z));
+        return m;
+    }
+
+    private static MeshGeometry3D BoxMesh(double x, double y, double z)
+    {
+        var m = new MeshGeometry3D();
+        Point3D[] p =
+        [
+            new(-x, -y, 0), new(x, -y, 0), new(x, y, 0), new(-x, y, 0),
+            new(-x, -y, z), new(x, -y, z), new(x, y, z), new(-x, y, z)
+        ];
+        foreach (var v in p) m.Positions.Add(v);
+        foreach (int n in new[] { 0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7 })
+            m.TriangleIndices.Add(n);
+        return m;
+    }
+
+    private static MeshGeometry3D CylinderMesh(double r0, double r1, double z0, double z1, int n = 28)
+    {
+        var m = new MeshGeometry3D();
+        for (int i = 0; i <= n; i++)
+        {
+            double a = i * Math.PI * 2 / n;
+            double c = Math.Cos(a), s = Math.Sin(a);
+            m.Positions.Add(new Point3D(c * r0, s * r0, z0));
+            m.Positions.Add(new Point3D(c * r1, s * r1, z1));
+        }
+        for (int i = 0; i < n; i++)
+        {
+            int b = i * 2;
+            m.TriangleIndices.Add(b); m.TriangleIndices.Add(b + 1); m.TriangleIndices.Add(b + 2);
+            m.TriangleIndices.Add(b + 1); m.TriangleIndices.Add(b + 3); m.TriangleIndices.Add(b + 2);
+        }
+        int bottom = m.Positions.Count;
+        m.Positions.Add(new Point3D(0, 0, z0));
+        int top = m.Positions.Count;
+        m.Positions.Add(new Point3D(0, 0, z1));
+        for (int i = 0; i < n; i++)
+        {
+            int a = i * 2;
+            int b = (i + 1) * 2;
+            m.TriangleIndices.Add(bottom); m.TriangleIndices.Add(b); m.TriangleIndices.Add(a);
+            m.TriangleIndices.Add(top); m.TriangleIndices.Add(a + 1); m.TriangleIndices.Add(b + 1);
+        }
+        return m;
+    }
+
+    private static MeshGeometry3D SphereMesh(double r, int lat = 12, int lon = 18)
+    {
+        var m = new MeshGeometry3D();
+        for (int y = 0; y <= lat; y++)
+        {
+            double v = Math.PI * y / lat;
+            for (int x = 0; x <= lon; x++)
+            {
+                double u = Math.PI * 2 * x / lon;
+                m.Positions.Add(new Point3D(r * Math.Sin(v) * Math.Cos(u), r * Math.Sin(v) * Math.Sin(u), r * Math.Cos(v)));
+            }
+        }
+        for (int y = 0; y < lat; y++)
+        for (int x = 0; x < lon; x++)
+        {
+            int a = y * (lon + 1) + x;
+            int b = a + lon + 1;
+            m.TriangleIndices.Add(a); m.TriangleIndices.Add(a + 1); m.TriangleIndices.Add(b);
+            m.TriangleIndices.Add(a + 1); m.TriangleIndices.Add(b + 1); m.TriangleIndices.Add(b);
+        }
+        return m;
+    }
+
+    private static MeshGeometry3D AnnulusMesh(double scale, int n = 32)
+    {
+        var m = new MeshGeometry3D();
+        double inner = 0.09 * scale, outer = 0.125 * scale, half = 0.008 * scale;
+        for (int i = 0; i <= n; i++)
+        {
+            double a = i * Math.PI * 2 / n;
+            double c = Math.Cos(a), s = Math.Sin(a);
+            m.Positions.Add(new Point3D(c * inner, s * inner, -half));
+            m.Positions.Add(new Point3D(c * outer, s * outer, -half));
+            m.Positions.Add(new Point3D(c * inner, s * inner, half));
+            m.Positions.Add(new Point3D(c * outer, s * outer, half));
+        }
+        for (int i = 0; i < n; i++)
+        {
+            int a = i * 4;
+            int b = a + 4;
+            void Quad(int i0, int i1, int i2, int i3)
+            {
+                m.TriangleIndices.Add(i0); m.TriangleIndices.Add(i1); m.TriangleIndices.Add(i2);
+                m.TriangleIndices.Add(i1); m.TriangleIndices.Add(i3); m.TriangleIndices.Add(i2);
+            }
+            Quad(a, a + 1, b, b + 1);
+            Quad(a + 2, b + 2, a + 3, b + 3);
+            Quad(a, b, a + 2, b + 2);
+            Quad(a + 1, a + 3, b + 1, b + 3);
+        }
+        return m;
+    }
+
+    private static Button ViewButton(string label, Action click)
+    {
+        var button = new Button
+        {
+            Content = label,
+            Margin = new Thickness(3, 0, 0, 0),
+            Padding = new Thickness(8, 3, 8, 3),
+            FontSize = 11,
+            Background = new SolidColorBrush(Color.FromRgb(0x0F, 0x17, 0x2A)),
+            Foreground = new SolidColorBrush(Color.FromRgb(0xE2, 0xE8, 0xF0)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0x33, 0x41, 0x55))
+        };
+        button.Click += (_, _) => click();
+        return button;
     }
 }

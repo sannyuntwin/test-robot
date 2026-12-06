@@ -7,7 +7,10 @@ public class PreviewKinematicsTests
     [Fact, Trait(Req.Trait, "SRS-F-17")]
     public void Straight_chain_reaches_sum_of_link_lengths()
     {
-        Assert.Equal(2130, PreviewKinematics.Forward(new double[6]).Z, 0.01);
+        var home = PreviewKinematics.Forward(new double[6]);
+        Assert.Equal(1680, home.X, 0.01);
+        Assert.Equal(0, home.Y, 0.01);
+        Assert.Equal(450, home.Z, 0.01);
     }
 
     [Fact, Trait(Req.Trait, "SRS-F-17")]
@@ -26,8 +29,8 @@ public class PreviewKinematicsTests
             var lengths = PreviewKinematics.LinkLengths(profile);
             Assert.Equal(400, lengths[0], 0.01);
             Assert.Equal(profile.FlangeReachMm, lengths.Skip(1).Sum(), 0.5);
-            // Arm straight out sideways: horizontal distance from the J2 axis is the catalog reach.
-            var tcp = PreviewKinematics.Forward([0, 90, 0, 0, 0, 0], profile);
+            var tcp = PreviewKinematics.Forward(new double[6], profile);
+            Assert.Equal(400, tcp.Z, 0.5);
             Assert.Equal(profile.FlangeReachMm, Math.Sqrt(tcp.X * tcp.X + tcp.Y * tcp.Y), 0.5);
         }
     }
@@ -37,7 +40,7 @@ public class PreviewKinematicsTests
     {
         var a701 = C8Profile.Match("C8-A701");
         var a1401 = C8Profile.Match("C8-A1401");
-        Assert.True(PreviewKinematics.Forward(new double[6], a1401).Z > PreviewKinematics.Forward(new double[6], a701).Z);
+        Assert.True(PreviewKinematics.Forward(new double[6], a1401).X > PreviewKinematics.Forward(new double[6], a701).X);
     }
 
     [Fact, Trait(Req.Trait, "SRS-F-17")]

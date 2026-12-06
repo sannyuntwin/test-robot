@@ -77,8 +77,8 @@ public partial class MainWindow : Window
             if (_armed) Disarm("Robot model changed — motion disabled.");
             LivePreview.SetModel(Profile);
             PreviewHint.Text = Profile is { } p
-                ? $"{p.Name}: simplified 3D geometry scaled to {p.FlangeReachMm} mm catalog reach — not a calibrated model."
-                : "Generic 3D geometry — select a robot model to scale it.";
+                ? $"{p.Name}: standard 6-axis view scaled to {p.FlangeReachMm} mm catalog reach — not a calibrated model."
+                : "Standard 6-axis arm — select a robot model to scale it.";
             Controls();
         };
         PointGrid.ItemsSource = _points;
@@ -497,8 +497,8 @@ public partial class MainWindow : Window
     {
         Cartesian.Text = FormattableString.Invariant($"X {p.X:F3}  Y {p.Y:F3}  Z {p.Z:F3}\nU {p.U:F3}  V {p.V:F3}  W {p.W:F3}");
         Joints.Text = FormattableString.Invariant($"J1 {p.J1:F3}  J2 {p.J2:F3}  J3 {p.J3:F3}\nJ4 {p.J4:F3}  J5 {p.J5:F3}  J6 {p.J6:F3}");
-        LivePreview.RenderPose(p.JointArray());
-        LivePreview.Visibility = Visibility.Visible;
+        LivePreview.RenderPose(p.JointArray(),
+            FormattableString.Invariant($"X {p.X:F1}   Y {p.Y:F1}   Z {p.Z:F1} mm\nU {p.U:F1}   V {p.V:F1}   W {p.W:F1} °"));
     }
 
     private async void ReadRanges_Click(object sender, RoutedEventArgs e)
@@ -1280,7 +1280,7 @@ public partial class MainWindow : Window
     private void ClearPose()
     {
         if (Cartesian == null || Joints == null) return;
-        if (LivePreview != null) LivePreview.Visibility = Visibility.Collapsed;
+        LivePreview?.ShowStandby();
         Cartesian.Text = "X —     Y —     Z —\nU —     V —     W —";
         Joints.Text = "J1 —    J2 —    J3 —\nJ4 —    J5 —    J6 —";
     }

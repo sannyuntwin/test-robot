@@ -1,14 +1,16 @@
 using System.Numerics;
 namespace SantaRobotStudio.Core;
 
-// Illustrative chain; never use for physical motion.
-// With a model profile, the arm is scaled to the model's catalog flange reach
-// (base column fixed); it is still not a calibrated model of the robot.
+// Standard 6-axis arm; never use for physical motion.
+// At zero the column is vertical and the arm reaches straight out along +X, with Z up.
+// With a model profile, links 2–6 are scaled to the catalog flange reach
+// (base column fixed). It is still not a calibrated model of the robot.
 public static class PreviewKinematics
 {
     private static readonly float[] GenericLengths = [450,650,550,200,160,120];
     private const float BaseHeightMm = 400;
-    private static readonly Vector3[] Axes = [Vector3.UnitZ,Vector3.UnitY,Vector3.UnitY,Vector3.UnitZ,Vector3.UnitY,Vector3.UnitZ];
+    public static readonly Vector3[] JointAxes = [Vector3.UnitZ,-Vector3.UnitY,-Vector3.UnitY,Vector3.UnitX,-Vector3.UnitY,Vector3.UnitX];
+    private static readonly Vector3[] Travel = [Vector3.UnitZ,Vector3.UnitX,Vector3.UnitX,Vector3.UnitX,Vector3.UnitX,Vector3.UnitX];
 
     /// <summary>
     /// Link lengths in mm. Null profile: the generic chain. Otherwise a fixed base column
@@ -22,17 +24,28 @@ public static class PreviewKinematics
         return [BaseHeightMm, ..GenericLengths.Skip(1).Select(l => l * scale)];
     }
 
-    public static Vector3[] Chain(double[] q, C8Profile? profile = null)
+    /// <summary>Pivot frame for each joint, then the tool frame.</summary>
+    public static Matrix4x4[] Frames(double[] q, C8Profile? profile = null)
     {
         if(q.Length!=6 || q.Any(v=>!double.IsFinite(v))) throw new ArgumentException("Six finite angles required.");
         var lengths=LinkLengths(profile);
+        var frames=new Matrix4x4[7];
         var t=Matrix4x4.Identity;
-        var points=new Vector3[7];
         for(int i=0;i<6;i++){
-            t=Matrix4x4.CreateFromAxisAngle(Axes[i],(float)(q[i]*Math.PI/180))*t;
-            t=Matrix4x4.CreateTranslation(0,0,lengths[i])*t;
-            points[i+1]=t.Translation;
+            t=Matrix4x4.CreateFromAxisAngle(JointAxes[i],(float)(q[i]*Math.PI/180))*t;
+            frames[i]=t;
+            t=Matrix4x4.CreateTranslation(Travel[i]*lengths[i])*t;
         }
+        frames[6]=t;
+        return frames;
+    }
+
+    public static Vector3[] Chain(double[] q, C8Profile? profile = null)
+    {
+        var frames=Frames(q, profile);
+        var points=new Vector3[7];
+        for(int i=0;i<6;i++) points[i]=frames[i].Translation;
+        points[6]=frames[6].Translation;
         return points;
     }
     public static Vector3 Forward(double[] q, C8Profile? geometry = null)=>Chain(q, geometry)[6];

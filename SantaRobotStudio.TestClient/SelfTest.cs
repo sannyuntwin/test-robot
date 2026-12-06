@@ -37,7 +37,8 @@ internal static class SelfTest
         var seed=new double[]{0,20,20,0,10,0};
         var target=PreviewKinematics.Forward(seed,C8Profile.Models[0]);
         Check(PreviewKinematics.TryInverse(target,seed,C8Profile.Models[0],out _),"Generic IK exact seed");
-        Check(Math.Abs(PreviewKinematics.Forward(new double[6]).Z-2130)<0.01,"Generic FK straight chain");
+        var home=PreviewKinematics.Forward(new double[6]);
+        Check(Math.Abs(home.X-1680)<0.01 && Math.Abs(home.Y)<0.01 && Math.Abs(home.Z-450)<0.01,"Standard FK arm forward");
         Check(EpsonClient.ParseMotorReadback("#Execute,\" 1\n\""),"Explicit motor ON readback");
         Check(!EpsonClient.ParseMotorReadback("#Execute,\" 0\n\""),"Explicit motor OFF readback");
         try { EpsonClient.ParseMotorReadback("#Execute,0"); throw new Exception("Expected missing readback rejection"); }

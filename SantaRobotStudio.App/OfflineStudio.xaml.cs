@@ -45,7 +45,7 @@ public partial class OfflineStudio : Window
         Axes.ItemsSource = values.Select((v,i) => new Axis($"J{i+1}",v)).ToArray();
         Preview.RenderPose(values);
         var tcp=PreviewKinematics.Forward(values,Profile);
-        FkInfo.Text=FormattableString.Invariant($"Preview TCP (mm): {tcp.X:F1}, {tcp.Y:F1}, {tcp.Z:F1}")+
+        FkInfo.Text=FormattableString.Invariant($"Standard arm TCP (mm): {tcp.X:F1}, {tcp.Y:F1}, {tcp.Z:F1}")+
             (PreviewKinematics.FloorWarning(values,Profile)?" | FLOOR WARNING":" | floor check only");
     }
     private void CartesianMinus_Click(object s,RoutedEventArgs e)=>CartesianJog(-10);

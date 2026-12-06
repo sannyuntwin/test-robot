@@ -105,24 +105,28 @@
    <!-- ========== JOG & TEACH ========== -->
    <TabItem><TabItem.Header><TextBlock Text="Jog &amp; Teach" FontSize="15"/></TabItem.Header>
     <Grid>
-     <Grid.ColumnDefinitions><ColumnDefinition Width="0.8*" MinWidth="270"/><ColumnDefinition Width="1*" MinWidth="360"/><ColumnDefinition Width="1.55*"/></Grid.ColumnDefinitions>
+     <Grid.ColumnDefinitions><ColumnDefinition Width="1.15*" MinWidth="340"/><ColumnDefinition Width="1*" MinWidth="360"/><ColumnDefinition Width="1.45*"/></Grid.ColumnDefinitions>
 
      <!-- Live position -->
      <Border Style="{StaticResource Card}" Margin="0,0,8,0">
-      <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
-       <TextBlock Text="LIVE POSITION" Style="{StaticResource SectionTitle}"/>
-       <DockPanel>
-        <Button x:Name="SnapshotButton" DockPanel.Dock="Right" Content="Read now" Click="Snapshot_Click" IsEnabled="False" Margin="0"/>
-        <CheckBox x:Name="LiveEnabled" Content="Live update" IsChecked="True" Checked="LiveToggle" Unchecked="LiveToggle" Margin="0"/>
-       </DockPanel>
-       <TextBlock x:Name="PoseQuality" Text="No position data" Style="{StaticResource Hint}"/>
-       <TextBlock Text="World • mm / deg" Style="{StaticResource Label}" Margin="0,12,0,2"/>
-       <TextBlock x:Name="Cartesian" Text="X —     Y —     Z —&#x0a;U —     V —     W —" FontSize="17" FontFamily="Consolas" TextWrapping="Wrap"/>
-       <TextBlock Text="Joints • deg" Style="{StaticResource Label}" Margin="0,12,0,2"/>
-       <TextBlock x:Name="Joints" Text="J1 —    J2 —    J3 —&#x0a;J4 —    J5 —    J6 —" FontSize="17" FontFamily="Consolas" TextWrapping="Wrap"/>
-       <local:RobotPreview x:Name="LivePreview" Height="240" Margin="0,10,0,0" Visibility="Collapsed"/>
-       <TextBlock x:Name="PreviewHint" Text="Generic 3D geometry — select a robot model to scale it." Style="{StaticResource Hint}"/>
-      </StackPanel></ScrollViewer>
+      <Grid>
+       <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
+       </Grid.RowDefinitions>
+       <StackPanel>
+        <TextBlock Text="LIVE POSITION" Style="{StaticResource SectionTitle}"/>
+        <DockPanel>
+         <Button x:Name="SnapshotButton" DockPanel.Dock="Right" Content="Read now" Click="Snapshot_Click" IsEnabled="False" Margin="0"/>
+         <CheckBox x:Name="LiveEnabled" Content="Live update" IsChecked="True" Checked="LiveToggle" Unchecked="LiveToggle" Margin="0"/>
+        </DockPanel>
+        <TextBlock x:Name="PoseQuality" Text="No position data" Style="{StaticResource Hint}"/>
+        <TextBlock x:Name="Cartesian" Text="X —     Y —     Z —&#x0a;U —     V —     W —" FontSize="15" FontFamily="Consolas" Margin="0,8,0,0" TextWrapping="Wrap"/>
+        <TextBlock x:Name="Joints" Text="J1 —    J2 —    J3 —&#x0a;J4 —    J5 —    J6 —" FontSize="15" FontFamily="Consolas" Margin="0,4,0,0" TextWrapping="Wrap"/>
+        <TextBlock x:Name="PreviewHint" Text="Standard 6-axis arm — select a robot model to scale it." Style="{StaticResource Hint}"/>
+       </StackPanel>
+       <local:RobotPreview x:Name="LivePreview" Grid.Row="1" MinHeight="280" Margin="0,10,0,0"/>
+      </Grid>
      </Border>
 
      <!-- Motion + jog + teach -->

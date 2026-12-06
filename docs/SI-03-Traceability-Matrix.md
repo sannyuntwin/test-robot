@@ -29,7 +29,7 @@ Links each requirement to its design element, code, and verification.
 | SRS-F-14 | §2 | `EpsonClient.ReadIoAsync` | — | Digital I/O · Memory I/O | — |
 | SRS-F-15 | §2 | `EpsonClient.ParseJointRange/ReadConfiguredJointRangesAsync` | `Joint_range_parses_min_and_max_pulses` | — | — |
 | SRS-F-16 | §1 | `MainWindow.AppendLog` | — | — | review |
-| SRS-F-17 | §1 | `PreviewKinematics`, `OfflineStudio` | `Straight_chain_reaches_sum_of_link_lengths` · `Inverse_converges_from_exact_seed` · `Chain_rejects_invalid_input` · `Model_geometry_matches_catalog_reach` · `Larger_model_has_longer_preview_arm` | Generic IK exact seed · Generic FK straight chain | review |
+| SRS-F-17 | §1 | `PreviewKinematics`, `OfflineStudio` | `Straight_chain_reaches_sum_of_link_lengths` · `Inverse_converges_from_exact_seed` · `Chain_rejects_invalid_input` · `Model_geometry_matches_catalog_reach` · `Larger_model_has_longer_preview_arm` | Generic IK exact seed · Standard FK arm forward | review |
 | SRS-F-18 | §5 | `MainWindow.Load/SaveConnectionSettings` | — | — | review |
 | SRS-S-01 | §3 | `MainWindow.Arm_Checked` | — | — | HW-03, review |
 | SRS-S-02 | §3 | `MainWindow.Disarm/CheckArmTimeout/PollAsync/RunAsync` | — | — | HW-08, HW-09, review |

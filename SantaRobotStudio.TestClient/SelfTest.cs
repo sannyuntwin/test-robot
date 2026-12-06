@@ -35,7 +35,7 @@ internal static class SelfTest
         freshness.Reset();
         Check(!freshness.Observe(8,2200),"Reconnect requires new counter");
         var seed=new double[]{0,20,20,0,10,0};
-        var target=PreviewKinematics.Forward(seed);
+        var target=PreviewKinematics.Forward(seed,C8Profile.Models[0]);
         Check(PreviewKinematics.TryInverse(target,seed,C8Profile.Models[0],out _),"Generic IK exact seed");
         Check(Math.Abs(PreviewKinematics.Forward(new double[6]).Z-2130)<0.01,"Generic FK straight chain");
         Check(EpsonClient.ParseMotorReadback("#Execute,\" 1\n\""),"Explicit motor ON readback");

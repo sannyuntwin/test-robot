@@ -121,7 +121,7 @@
        <TextBlock Text="Joints • deg" Style="{StaticResource Label}" Margin="0,12,0,2"/>
        <TextBlock x:Name="Joints" Text="J1 —    J2 —    J3 —&#x0a;J4 —    J5 —    J6 —" FontSize="17" FontFamily="Consolas" TextWrapping="Wrap"/>
        <local:RobotPreview x:Name="LivePreview" Height="240" Margin="0,10,0,0" Visibility="Collapsed"/>
-       <TextBlock Text="Generic 3D geometry — not a calibrated C8 model." Style="{StaticResource Hint}"/>
+       <TextBlock x:Name="PreviewHint" Text="Generic 3D geometry — select a robot model to scale it." Style="{StaticResource Hint}"/>
       </StackPanel></ScrollViewer>
      </Border>
 

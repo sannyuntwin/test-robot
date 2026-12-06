@@ -32,8 +32,9 @@ public partial class OfflineStudio : Window
         InitializeComponent();
         ModelPicker.ItemsSource = C8Profile.Models;
         ModelPicker.SelectedIndex = 0;
-        ModelPicker.SelectionChanged += (_, _) => { if (_play == null) Render(new double[6]); };
+        ModelPicker.SelectionChanged += (_, _) => { Preview.SetModel(Profile); if (_play == null) Render(new double[6]); };
         Points.ItemsSource = _points;
+        Preview.SetModel(Profile);
         Render(new double[6]);
         Closed += (_, _) => _play?.Cancel();
     }
@@ -43,19 +44,19 @@ public partial class OfflineStudio : Window
         _current = (double[])values.Clone();
         Axes.ItemsSource = values.Select((v,i) => new Axis($"J{i+1}",v)).ToArray();
         Preview.RenderPose(values);
-        var tcp=PreviewKinematics.Forward(values);
-        FkInfo.Text=FormattableString.Invariant($"Generic TCP (mm): {tcp.X:F1}, {tcp.Y:F1}, {tcp.Z:F1}")+
-            (PreviewKinematics.FloorWarning(values)?" | FLOOR WARNING":" | floor check only");
+        var tcp=PreviewKinematics.Forward(values,Profile);
+        FkInfo.Text=FormattableString.Invariant($"Preview TCP (mm): {tcp.X:F1}, {tcp.Y:F1}, {tcp.Z:F1}")+
+            (PreviewKinematics.FloorWarning(values,Profile)?" | FLOOR WARNING":" | floor check only");
     }
     private void CartesianMinus_Click(object s,RoutedEventArgs e)=>CartesianJog(-10);
     private void CartesianPlus_Click(object s,RoutedEventArgs e)=>CartesianJog(10);
     private void CartesianJog(float delta)
     {
         if(_play!=null)return;
-        var target=PreviewKinematics.Forward(_current);
+        var target=PreviewKinematics.Forward(_current,Profile);
         switch(CartesianAxis.SelectedIndex){case 0:target.X+=delta;break;case 1:target.Y+=delta;break;case 2:target.Z+=delta;break;default:return;}
         if(PreviewKinematics.TryInverse(target,_current,Profile,out var q))
-        {Render(q);Info.Text="Generic position-only IK preview.";}
+        {Render(q);Info.Text="Position-only IK preview.";}
         else Info.Text="No preview solution found.";
     }
     private void SelectPose_Click(object s,RoutedEventArgs e)

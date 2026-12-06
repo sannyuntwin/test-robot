@@ -14,8 +14,30 @@ public class PreviewKinematicsTests
     public void Inverse_converges_from_exact_seed()
     {
         var seed = new double[] { 0, 20, 20, 0, 10, 0 };
-        var target = PreviewKinematics.Forward(seed);
+        var target = PreviewKinematics.Forward(seed, C8Profile.Models[0]);
         Assert.True(PreviewKinematics.TryInverse(target, seed, C8Profile.Models[0], out _));
+    }
+
+    [Fact, Trait(Req.Trait, "SRS-F-17")]
+    public void Model_geometry_matches_catalog_reach()
+    {
+        foreach (var profile in C8Profile.Models)
+        {
+            var lengths = PreviewKinematics.LinkLengths(profile);
+            Assert.Equal(400, lengths[0], 0.01);
+            Assert.Equal(profile.FlangeReachMm, lengths.Skip(1).Sum(), 0.5);
+            // Arm straight out sideways: horizontal distance from the J2 axis is the catalog reach.
+            var tcp = PreviewKinematics.Forward([0, 90, 0, 0, 0, 0], profile);
+            Assert.Equal(profile.FlangeReachMm, Math.Sqrt(tcp.X * tcp.X + tcp.Y * tcp.Y), 0.5);
+        }
+    }
+
+    [Fact, Trait(Req.Trait, "SRS-F-17")]
+    public void Larger_model_has_longer_preview_arm()
+    {
+        var a701 = C8Profile.Match("C8-A701");
+        var a1401 = C8Profile.Match("C8-A1401");
+        Assert.True(PreviewKinematics.Forward(new double[6], a1401).Z > PreviewKinematics.Forward(new double[6], a701).Z);
     }
 
     [Fact, Trait(Req.Trait, "SRS-F-17")]

@@ -75,6 +75,10 @@ public partial class MainWindow : Window
         ModelPicker.SelectionChanged += (_, _) =>
         {
             if (_armed) Disarm("Robot model changed — motion disabled.");
+            LivePreview.SetModel(Profile);
+            PreviewHint.Text = Profile is { } p
+                ? $"{p.Name}: simplified 3D geometry scaled to {p.FlangeReachMm} mm catalog reach — not a calibrated model."
+                : "Generic 3D geometry — select a robot model to scale it.";
             Controls();
         };
         PointGrid.ItemsSource = _points;

@@ -26,7 +26,7 @@ The software commands moving industrial robots, so the characteristics are ranke
 | Sub-characteristic | Evidence | Rating |
 |---|---|---|
 | Completeness | All 18 functional requirements (SRS-F-01…18) trace to code (SI-03) | ✅ |
-| Correctness | Unit tests (44), self-test (52 checks) | ⚠ Hardware tests HW-01…10 not yet run |
+| Correctness | Unit tests (46), self-test (52 checks) | ⚠ Hardware tests HW-01…10 not yet run |
 | Appropriateness | Workflow follows the operator steps Connect → Enable → Motor → Jog → Teach → Run | ✅ |
 
 ### 2.2 Performance efficiency
@@ -62,7 +62,7 @@ There is no measured STOP latency yet. **Action Q-03:** measure the time from th
 
 | Sub-characteristic | Evidence | Rating |
 |---|---|---|
-| Faultlessness (maturity) | Warnings are errors, all .NET analyzer rules on (`AnalysisMode=All`, §2.10), CI gate, 44 unit tests | ⚠ Workflow logic in `MainWindow.xaml.cs` has no unit tests (M4) |
+| Faultlessness (maturity) | Warnings are errors, all .NET analyzer rules on (`AnalysisMode=All`, §2.10), CI gate, 46 unit tests | ⚠ Workflow logic in `MainWindow.xaml.cs` has no unit tests (M4) |
 | Availability | Desktop app, runs on demand | n/a |
 | Fault tolerance | Connection loss disables motion and disconnects. Unknown motor state is reported, not guessed (SRS-S-08) | ✅ |
 | Recoverability | RESET clears the controller error. Points can be exported and imported | ⚠ No autosave of points (Q-02) |
@@ -114,7 +114,7 @@ There is no measured STOP latency yet. **Action Q-03:** measure the time from th
 | Zero compiler warnings | ✅ | `TreatWarningsAsErrors` in `Directory.Build.props` (all projects) |
 | Static code analysis | ✅ | `AnalysisMode=All`. Every rule that is switched off has a written reason in `.editorconfig`, and every single suppression has a justification in the code. The first run (2026-12-06) found about 300 warnings: 2/3 were the ConfigureAwait rule, which is wrong for WPF, and the rest were fixed or justified (see below) |
 | Dependency vulnerabilities | ✅ | CI step `dotnet list package --vulnerable` |
-| Unit tests in CI on every commit | ✅ | GitHub Actions, 44 tests plus the 52-check self-test |
+| Unit tests in CI on every commit | ✅ | GitHub Actions, 46 tests plus the 52-check self-test |
 | Test coverage of critical logic | ⚠ | Line coverage measured in CI (Cobertura, attached to each run). On 2026-12-06: reply parsers (`EpsonStatus`, `EpsonPose`, `EpsonLivePose`) and `MotionSettings` 100 %, `C8Profile` 95 %, `PreviewKinematics` 71 %, `EpsonClient` 25 % (network paths are exercised by the self-test, which is not measured), App 0 % |
 | Clean separation (no logic in `.xaml.cs`) | ❌ | `MainWindow.xaml.cs` (1,282 lines) holds the workflow: arming, interlock checks before calls, jog, teach, sequences. Action M4 |
 

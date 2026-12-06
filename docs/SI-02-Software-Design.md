@@ -33,7 +33,7 @@ SantaRobotStudio.Tests       – xUnit unit tests (Core + Epson)
 | Component | Responsibility | Requirements |
 |---|---|---|
 | `Core/C8Profile.cs` | Catalog joint limits per model, model matching, target validation | F-03, S-04 |
-| `Core/PreviewKinematics.cs` | Generic illustrative FK/IK for the offline preview only. Never used for physical motion. | F-17 |
+| `Core/PreviewKinematics.cs` | Illustrative FK/IK for the 3D preview, link lengths scaled to the selected model's catalog reach. Never used for physical motion. | F-17 |
 | `Epson/EpsonClient.cs` | Connection, request/response with timeouts, out-of-band STOP, status/pose/I/O reads, motion commands with interlock checks | F-01…F-15, S-03…S-05, S-08, N-03, N-04 |
 | `Epson/EpsonStatus.cs`, `EpsonPose.cs`, `EpsonLivePose.cs` | Strict parsers for controller replies | F-02, F-04, N-03 |
 | `Epson/MotionSettings.cs` | Power/speed/accel values and validation | F-08 |

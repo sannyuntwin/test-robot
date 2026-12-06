@@ -77,4 +77,4 @@ Update [SI-01](SI-01-Requirements-Specification.md) (new IDs, never reuse old on
 
 * `MainWindow.xaml.cs` holds UI and workflow logic together, so it can only be verified by hardware tests and review (see SI-03).
 * Joint limits are catalog values. Installed limits (Range/XYLim) are enforced only by the controller.
-* The 3D preview is generic geometry, not a calibrated model of the robot.
+* The 3D preview is simplified geometry scaled to the model's catalog reach (`PreviewKinematics.LinkLengths`), not a calibrated model of the robot.

@@ -48,7 +48,7 @@ Santa Robot Studio is a Windows desktop application that lets a trained operator
 | SRS-F-14 | The operator shall be able to read a digital or memory I/O bit. | I |
 | SRS-F-15 | The operator shall be able to read the controller's configured joint ranges (pulses) for diagnosis. | U |
 | SRS-F-16 | All commands and responses shall be shown in a command log, with an option to hide status polling. | R |
-| SRS-F-17 | An offline workspace shall allow points to be edited and previewed on a generic 3D model without sending any controller command. | U, R |
+| SRS-F-17 | An offline workspace shall allow points to be edited and previewed on a simplified 3D model, scaled to the selected robot model's catalog reach, without sending any controller command. | U, R |
 | SRS-F-18 | The software shall remember the last controller IP address and port (not the password). | R |
 
 ## 4. Safety-related requirements

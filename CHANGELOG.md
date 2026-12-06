@@ -24,6 +24,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Self-test check that the controller password never appears in the command log.
 
 ### Changed
+- The 3D preview (Live position and Offline workspace) follows the selected robot model: the arm is scaled to the model's catalog flange reach (C8-A701 791 mm, C8-A901 981 mm, C8-A1401 1480 mm, CX7-A901 983 mm) and the camera frames it. The offline TCP readout and IK use the same geometry. Still simplified boxes, not a calibrated model (SRS-F-17).
 - `TestClient --actual-pose` reads the controller address and password from environment variables.
 - Minimum window size lowered to 1024×560 so the app fits small laptop screens at 125–175 % scaling.
 - Confirmation and error popups use a themed dialog (`AppDialog`) instead of the Windows message box: colour by kind (orange motion, blue edit, red delete/error), action-named buttons ("Move", "Delete"), bullet lists. Cancel stays the default: Enter and Esc never confirm. While a popup is open the main window is blurred and darkened. The crash handler falls back to the Windows message box if the themed dialog fails.

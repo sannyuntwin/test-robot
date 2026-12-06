@@ -142,6 +142,13 @@ A justified suppression that deliberately differs from the analyzer's advice: `C
 | Clean install and uninstall | ✅ built · ⏳ install test | `installer/` builds an MSI (WiX 5). Per-machine install to `Program Files\Santa Robot Studio`, with 404 files and one Start-menu shortcut. The package writes no registry values of its own; Windows Installer adds only its standard uninstall entry. `MajorUpgrade` replaces older versions. Checked by administrative extraction: all 404 files present, and the extracted program starts. Install and uninstall need an administrator, so they are RT-07. Operator data in `%AppData%` is kept on uninstall, as user data should be |
 | Digital signature | ⚠ prepared | The release workflow signs the program files and the MSI with SHA-256 and an RFC 3161 timestamp, then verifies them, **when** the secrets `SIGN_CERT_PFX_BASE64` and `SIGN_CERT_PASSWORD` are set. Without them it builds an unsigned MSI and shows a warning. Needs a code-signing certificate (Q-07) |
 
+### 2.13 Secrets and reproducible builds
+
+| Check | Status | Evidence (2026-12-06) |
+|---|---|---|
+| No hardcoded secrets | ✅ | Scanned the working tree and the full Git history for passwords, keys, tokens, certificates and `.pfx`/`.env`/`.key` files: none found. The controller password is entered each time, never saved (only IP and port are stored), cleared from the field after connecting, and masked as `$Login,********` in the command log. A self-test check now guards this. `TestClient --actual-pose` takes its connection from environment variables instead of source. Release-signing credentials are GitHub secrets. Windows Credential Manager is not needed because nothing is stored. If "remember password" is ever added, it must use Credential Manager (DPAPI), never a file |
+| Reproducible builds | ✅ | One command after `git clone`: `dotnet build`. `global.json` pins the SDK (10.0.404, patch roll-forward only), and CI installs exactly that SDK. `packages.lock.json` pins every direct and transitive package, and CI restores in locked mode. `Deterministic` plus `ContinuousIntegrationBuild` on CI. **Checked:** two fresh clones in different folders built in CI mode with no setup steps, 0 warnings, tests passing, and byte-identical binaries (`App.exe`, `App.dll`, `Epson.dll`, `Core.dll` SHA-256 equal). The MSI uses a pinned WiX SDK (5.0.2) |
+
 ## 3. Quality improvement actions
 
 | ID | Characteristic | Action | Priority |

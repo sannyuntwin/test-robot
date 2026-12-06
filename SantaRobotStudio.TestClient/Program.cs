@@ -5,7 +5,11 @@ if (args.Contains("--actual-pose"))
 {
     await using var device = new EpsonClient();
     device.LogReceived += Console.WriteLine;
-    await device.ConnectAsync("192.168.0.1",5000,"");
+    // Connection from the environment, never from source code (defaults: Epson factory address, no password).
+    var robotIp = Environment.GetEnvironmentVariable("SANTA_ROBOT_IP") ?? "192.168.0.1";
+    var robotPort = int.TryParse(Environment.GetEnvironmentVariable("SANTA_ROBOT_PORT"), System.Globalization.NumberStyles.Integer,
+        System.Globalization.CultureInfo.InvariantCulture, out var p) ? p : 5000;
+    await device.ConnectAsync(robotIp, robotPort, Environment.GetEnvironmentVariable("SANTA_ROBOT_PASSWORD") ?? "");
     var state = await device.GetStatusAsync();
     if (!state.Ready || state.Running || state.Error || state.EStop || state.Safeguard || state.SeriousError || state.Paused || state.Warning)
         throw new InvalidOperationException("Controller not in expected idle state.");

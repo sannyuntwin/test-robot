@@ -8,7 +8,7 @@
 ## 1. Development environment
 
 * Windows 10/11 x64
-* .NET SDK 10.0.x (`dotnet --list-sdks`)
+* .NET SDK as pinned in `global.json` (10.0.404, later patches allowed). Check with `dotnet --list-sdks`. `dotnet` refuses to build with a different feature band, so every developer and CI use the same compiler
 * VS Code with C# Dev Kit, or Visual Studio 2026
 * Git and access to the GitHub repository
 
@@ -60,6 +60,14 @@ The MSI is written to `installer/bin/x64/Release/`. Never change the `UpgradeCod
 2. Add the command to the simulated controller in `TestClient/SelfTest.cs` and add a check.
 3. Update the protocol table in [SI-02](SI-02-Software-Design.md) §2.
 4. Mark the PR as *safety* (see the PR template).
+
+### Update a NuGet package or the SDK
+
+Exact package versions are locked in each project's `packages.lock.json`, and CI restores in locked mode. After changing a `PackageReference`, run `dotnet restore` and commit the updated lock files together with the change. To move to a new SDK, change `global.json` in its own PR.
+
+### Connection settings and secrets
+
+There are no secrets in the source code. The controller password is typed in each time and never saved. `TestClient --actual-pose` reads `SANTA_ROBOT_IP`, `SANTA_ROBOT_PORT` and `SANTA_ROBOT_PASSWORD` from the environment. Release signing uses GitHub secrets (CM-01 §6). Never commit `.pfx`, `.env` or similar files.
 
 ### Change requirements
 

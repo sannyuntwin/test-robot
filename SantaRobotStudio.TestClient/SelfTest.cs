@@ -134,6 +134,20 @@ internal static class SelfTest
             await server.WaitAsync(TimeSpan.FromSeconds(5));
             Check(!robot.IsConnected,"Graceful logout");
         } finally {listener.Stop();}
+
+        // The controller password must never appear in the command log (shown on screen).
+        var listener2=new TcpListener(IPAddress.Loopback,0);
+        listener2.Start();
+        try {
+            var server2=Task.Run(()=>FakeControllerAsync(listener2));
+            var log=new List<string>();
+            await using var robot2=new EpsonClient{TimeoutMs=3000};
+            robot2.LogReceived+=log.Add;
+            await robot2.ConnectAsync("127.0.0.1",((IPEndPoint)listener2.LocalEndpoint).Port,"Pa55word-test");
+            await robot2.DisconnectAsync();
+            await server2.WaitAsync(TimeSpan.FromSeconds(5));
+            Check(log.Count>0 && !log.Any(l=>l.Contains("Pa55word-test",StringComparison.Ordinal)),"Password masked in command log");
+        } finally {listener2.Stop();}
         Console.WriteLine($"ALL {count} TESTS PASSED (simulated controller only)");
     }
 

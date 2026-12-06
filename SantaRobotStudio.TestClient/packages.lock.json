@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "santarobotstudio.core": {
+        "type": "Project"
+      },
+      "santarobotstudio.epson": {
+        "type": "Project",
+        "dependencies": {
+          "SantaRobotStudio.Core": "[2.0.0, )"
+        }
+      }
+    }
+  }
+}

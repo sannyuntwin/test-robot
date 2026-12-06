@@ -8,7 +8,7 @@ Windows application to monitor, jog, teach and run **Epson C8 / CX7** robots thr
 
 ## Quick start
 
-Requires the .NET 10 SDK on Windows.
+Requires Windows and the .NET SDK version pinned in `global.json` (10.0.404 or a later 10.0.4xx patch). No other setup: clone, then build.
 
 ```
 dotnet build SantaRobotStudio.slnx

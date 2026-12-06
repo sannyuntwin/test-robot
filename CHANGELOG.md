@@ -22,6 +22,8 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 - Reproducible builds: `global.json` pins the SDK; NuGet lock files with locked restore on CI; normalized paths on CI.
 - Self-test check that the controller password never appears in the command log.
+- Hand control, phase 1 (preview only, no robot motion): `HandTracker/hand_tracker.py` (MediaPipe hand tracking, gestures open palm / fist / point / thumbs-up / pinch with debounce, UDP JSON to 127.0.0.1:50555), `GestureReceiver` in Core (loopback only, 300 ms staleness) and a **Hand control (preview)** window showing the hand, gesture and deadman state. Self-test checks for the message format and receiver.
+- Hand control, phase 2 (robot moves): point at the laptop camera to aim at a work-area box (X/Y range, working height Z, orientation, saved in `%AppData%`), hold still 1 s to lock the target, thumbs-up to move: straight to Z, then straight across, tool orientation unchanged (`EpsonClient.MoveLinearToXyzAsync`). Needs ENABLE MOTION, Low power and *Allow hand moves* (with a warning). A fist, hand out of view or a silent tracker sends STOP during the move. Requirements SRS-F-19 and SRS-S-10, risk R-08, test HW-11; 20 unit tests and 2 self-test checks.
 
 ### Changed
 - `TestClient --actual-pose` reads the controller address and password from environment variables.

@@ -11,3 +11,8 @@ verify-*/
 *.suo
 *.swp
 .idea/
+
+# Hand tracker (Python virtual environment, downloaded model)
+HandTracker/.venv/
+HandTracker/hand_landmarker.task
+__pycache__/

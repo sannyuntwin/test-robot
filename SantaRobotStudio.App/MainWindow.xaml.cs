@@ -17,7 +17,7 @@ namespace SantaRobotStudio.App;
 // The controller client is disposed asynchronously in DisconnectCoreAsync (on Disconnect and window close);
 // a WPF Window has no synchronous Dispose point for an async-disposable field.
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable", Justification = "Disposed in DisconnectCoreAsync.")]
-public partial class MainWindow : Window
+public partial class MainWindow : Window, IHandMotionHost
 {
     private static readonly TimeSpan ArmTimeout = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan HoldMaxDuration = TimeSpan.FromSeconds(30);
@@ -632,6 +632,7 @@ public partial class MainWindow : Window
         ArmToggle.ToolTip = null;
         ArmState.Text = "Motion disabled • " + reason;
         if (wasArmed) Message.Text = reason;
+        _handWindow?.DisallowMoves(reason);
         Controls();
     }
 
@@ -1267,6 +1268,71 @@ public partial class MainWindow : Window
         }
         finally { EndBusy(); }
     }
+
+    private HandControlWindow? _handWindow;
+
+    /// <summary>
+    /// Hand control window. It has no access to the robot connection: moves come back here through
+    /// <see cref="IHandMotionHost"/> and use the same interlocks, STOP and logging as every other move.
+    /// </summary>
+    private void HandControl_Click(object sender, RoutedEventArgs e)
+    {
+        if (_handWindow != null)
+        {
+            _handWindow.Activate();
+            return;
+        }
+        var window = new HandControlWindow(this) { Owner = this };
+        window.Closed += (_, _) => _handWindow = null;
+        _handWindow = window;
+        window.Show();
+    }
+
+    bool IHandMotionHost.TryAllowHandMoves(HandWorkArea area)
+    {
+        string? reason =
+            _robot == null ? "Connect to the controller first." :
+            !_armed ? "Press ENABLE MOTION in the main window first." :
+            HighPower.IsChecked == true ? "Hand moves are allowed only at LOW power — untick High power." :
+            MotionBlockReason(checkArm: true, checkMotor: true);
+        if (reason != null)
+        {
+            AppDialog.Show(_handWindow, "Hand moves not allowed", "Hand moves cannot be allowed yet.\n" + reason, DialogKind.Motion);
+            return false;
+        }
+        return AppDialog.Confirm(_handWindow ?? (Window)this, "Allow hand moves",
+            "Allow the robot to move by hand gestures?\n\n" +
+            "• A thumbs-up moves the robot to the locked target — there is no further click.\n" +
+            string.Create(CultureInfo.InvariantCulture,
+                $"• Moves stay inside X {area.XMin:0.#}…{area.XMax:0.#}, Y {area.YMin:0.#}…{area.YMax:0.#} mm, at Z {area.Z:0.#} mm (straight up or down to Z first, then straight across).\n") +
+            "• A fist, or taking your hand out of the camera view, sends STOP.\n" +
+            "• You are outside the cell and the hardware emergency stop is within reach.\n\n" +
+            "Gestures are not a safety function. Hand moves switch off with motion (STOP, error, timeout).",
+            "Allow hand moves", DialogKind.Motion);
+    }
+
+    async void IHandMotionHost.RequestHandMove(RobotXy target, HandWorkArea area)
+    {
+        var window = _handWindow;
+        if (window == null) return;
+        if (_robot == null || !_armed) { window.DisallowMoves("motion is not enabled"); return; }
+        if (HighPower.IsChecked == true) { window.MoveFinished("Rejected: hand moves only at LOW power."); return; }
+        if (!area.Contains(target)) { window.MoveFinished("Rejected: target outside the work area."); return; }
+
+        var settings = Settings;
+        window.MoveStarted();
+        try
+        {
+            await RunAsync($"Hand target {target}", async (r, ct) =>
+                await r.MoveLinearToXyzAsync(target.X, target.Y, area.Z, settings, ct), needsArm: true);
+        }
+        finally
+        {
+            window.MoveFinished(Message.Text);
+        }
+    }
+
+    void IHandMotionHost.RequestStop(string reason) => _ = StopAllAsync(reason);
 
     private void Offline_Click(object sender, RoutedEventArgs e)
     {

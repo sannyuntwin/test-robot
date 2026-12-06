@@ -31,6 +31,7 @@ Links each requirement to its design element, code, and verification.
 | SRS-F-16 | §1 | `MainWindow.AppendLog` | — | — | review |
 | SRS-F-17 | §1 | `PreviewKinematics`, `OfflineStudio` | `Straight_chain_reaches_sum_of_link_lengths` · `Inverse_converges_from_exact_seed` · `Chain_rejects_invalid_input` | Generic IK exact seed · Generic FK straight chain | review |
 | SRS-F-18 | §5 | `MainWindow.Load/SaveConnectionSettings` | — | — | review |
+| SRS-F-19 | §1 | `HandTracker/hand_tracker.py`, `GestureReceiver`, `HandWorkArea`, `OneEuroFilter2D`, `HandTargetTracker`, `HandControlWindow`, `EpsonClient.MoveLinearToXyzAsync` | `HandTargetingTests` (mapping, orientations, filter, lock, re-lock) | Gesture message parse · Gesture UDP receiver · Hand target: straight move to X/Y at working Z | HW-11 |
 | SRS-S-01 | §3 | `MainWindow.Arm_Checked` | — | — | HW-03, review |
 | SRS-S-02 | §3 | `MainWindow.Disarm/CheckArmTimeout/PollAsync/RunAsync` | — | — | HW-08, HW-09, review |
 | SRS-S-03 | §3 | `EpsonClient.RequireMotionReadyAsync` | — | Jog rejected while motors off | HW-03, HW-09 |
@@ -40,6 +41,7 @@ Links each requirement to its design element, code, and verification.
 | SRS-S-07 | — | `MainWindow.Confirm` callers | — | — | HW-07, review |
 | SRS-S-08 | §6 | `EpsonClient.SetMotorAsync/ParseMotorReadback` | `Motor_readback_never_guesses_state` | Bare acknowledgement never treated as motor state | HW-03 |
 | SRS-S-09 | §3 | `MainWindow.HoldJogAsync/Jog_Press/Jog_Release*`, `EpsonClient.JogJointSegmentAsync/JogCartesianSegmentAsync` | — | Hold-jog segments · Reject oversized hold segment | HW-05 |
+| SRS-S-10 | §3 | `MainWindow.TryAllowHandMoves/RequestHandMove/Disarm`, `HandControlWindow.Process/SendStop` | `HandTargetingTests` (zone, invalid area, one request per lock, fist/lost hand/stale clears) | Hand target: invalid coordinate rejected before sending · Stale gesture frame is not fresh | HW-11, review |
 | SRS-N-01 | §4 | `MainWindow.xaml` safety bar (outside the tabs) | — | — | review |
 | SRS-N-02 | §4 | `MainWindow.ShowBanner` | — | — | HW-02, HW-09, review |
 | SRS-N-03 | — | All `Parse*` methods | `Pose_rejects_incomplete_or_non_finite_values` · `Status_rejects_malformed_reply` · `Joint_range_rejects_invalid_reply` | Reject incomplete pose · Reject non-finite pose | — |

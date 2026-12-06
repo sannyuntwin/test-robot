@@ -23,6 +23,7 @@ public sealed class EpsonClient : IAsyncDisposable
     public const double MaxJointStepDeg = 10;
     public const double MaxLinearStepMm = 50;
     public const double MaxOrientationStepDeg = 10;
+    public const double MaxAbsoluteMm = 2000;
 
     private static readonly SearchValues<char> LineBreaks = SearchValues.Create("\r\n");
     private static readonly SearchValues<char> VariableNameForbidden = SearchValues.Create("\r\n,\"");
@@ -603,6 +604,26 @@ public sealed class EpsonClient : IAsyncDisposable
         await PrepareMotionAsync(settings);
         await ExecuteMotionAsync(Inv(
             $"Go AglToPls({q[0]:0.###}, {q[1]:0.###}, {q[2]:0.###}, {q[3]:0.###}, {q[4]:0.###}, {q[5]:0.###})"), ct);
+    }
+
+    /// <summary>
+    /// Straight-line move to an absolute X/Y at height Z in the base frame, keeping the current tool
+    /// orientation and arm configuration: first vertically to Z, then horizontally to X/Y.
+    /// The caller checks the target against its work area; the controller checks reach and XYLim.
+    /// </summary>
+    public async Task<EpsonPose> MoveLinearToXyzAsync(double x, double y, double z,
+        MotionSettings settings, CancellationToken ct = default)
+    {
+        foreach (var v in new[] { x, y, z })
+            if (!double.IsFinite(v) || Math.Abs(v) > MaxAbsoluteMm)
+                throw new ArgumentOutOfRangeException(nameof(x), $"Target coordinates must be within ±{MaxAbsoluteMm} mm.");
+
+        await PrepareMotionAsync(settings);
+        var start = await ReadActualPoseAsync();
+        if (Math.Abs(start.Z - z) > 0.05)
+            await ExecuteMotionAsync(Inv($"Move Here :Z({z:0.###})"), ct);
+        await ExecuteMotionAsync(Inv($"Move Here :X({x:0.###}) :Y({y:0.###}) :Z({z:0.###})"), ct);
+        return await ReadActualPoseAsync();
     }
 
     // ------------------------------------------------------------------

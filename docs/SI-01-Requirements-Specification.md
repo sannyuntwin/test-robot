@@ -50,6 +50,7 @@ Santa Robot Studio is a Windows desktop application that lets a trained operator
 | SRS-F-16 | All commands and responses shall be shown in a command log, with an option to hide status polling. | R |
 | SRS-F-17 | An offline workspace shall allow points to be edited and previewed on a generic 3D model without sending any controller command. | U, R |
 | SRS-F-18 | The software shall remember the last controller IP address and port (not the password). | R |
+| SRS-F-19 | Hand control: the software shall track the operator's hand with a camera (MediaPipe helper on the same PC, UDP on 127.0.0.1 only) and map the index fingertip in the central 70 % of the image onto a work-area box (X/Y range, working height Z, orientation) set by the operator. Pointing and holding still for 1 s locks a target; a thumbs-up requests a straight-line move to it at the working height (vertical first, then horizontal, tool orientation unchanged). | U, I, H |
 
 ## 4. Safety-related requirements
 
@@ -66,6 +67,7 @@ These requirements reduce the risk of unintended motion caused by the software. 
 | SRS-S-07 | Home, move to point, sequence start, program start and switching to High power shall require an explicit confirmation. | R, H |
 | SRS-S-08 | A motor command shall never be repeated automatically. A missing or unreadable motor readback shall be reported as UNKNOWN, never assumed. | U, I |
 | SRS-S-09 | Hold-to-jog shall stop when the button is released, the window loses focus, STOP is pressed, a joint limit is reached, or after 30 s. Each segment shall be ≤ 2° (joint) or ≤ 5 mm / 2° (Cartesian). | I, H |
+| SRS-S-10 | Hand moves shall be possible only while motion is enabled, Low power is selected, and the operator has switched on *Allow hand moves* and confirmed the warning; they switch off whenever motion is disabled or the work area changes. Targets outside the work area shall be rejected before sending. A thumbs-up shall request at most one move per locked target. During a hand move a fist, the hand leaving the camera view, or no tracker message for 300 ms shall send STOP. Gesture control is not a safety function. | U, I, H |
 
 ## 5. Non-functional requirements
 

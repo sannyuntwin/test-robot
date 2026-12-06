@@ -59,7 +59,21 @@
 
 **Export** saves all points as JSON. **Import** adds points from a file. Points outside the robot model's limits are rejected, and so are files over 2 MB or more than 1000 points. Joint angles are what the robot moves to. X/Y/Z show "—" after a joint value is edited by hand, until the point is re-taught.
 
-## 6. Keyboard
+## 6. Hand control (laptop camera)
+
+Move the robot by pointing with your hand. You stand at the laptop, **outside the cell**. Gestures are not a safety function: keep the hardware E-stop within reach.
+
+1. Once: install the tracker (see `HandTracker/README.md`).
+2. Click **✋ Hand control**, then **Start listening**, then run the tracker: `HandTracker\.venv\Scripts\python HandTracker\hand_tracker.py`.
+3. Enter the **work area**: the X and Y range the robot may go to, and the working height Z (every hand move runs at this height). Choose which way the robot moves when your hand moves right/up. Click **Apply work area**. It is saved for next time.
+4. In the main window: connect, Motor ON, **ENABLE MOTION**, keep **Low power**.
+5. Click **ALLOW HAND MOVES** and read the warning.
+6. **Point** with the index finger inside the dashed box of the camera view: the blue dot shows where on the work area you point. **Hold still** for 1 s: the orange target locks. **Thumbs-up**: the robot moves straight up or down to Z, then straight across to the target.
+7. **Fist** clears the target. During a move, a **fist** or taking your **hand out of view** sends STOP (motion is then disabled; enable it again to continue).
+
+For a precise position, use hand control to get close, then jog and teach as usual.
+
+## 7. Keyboard
 
 | Key | Action |
 |---|---|

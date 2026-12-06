@@ -1,0 +1,36 @@
+namespace SantaRobotStudio.Core;
+
+public sealed record JointRange(double Minimum, double Maximum)
+{
+    public bool Contains(double value) =>
+        double.IsFinite(value) && value >= Minimum && value <= Maximum;
+}
+
+public sealed class C8Profile
+{
+    public string Name { get; }
+    public int FlangeReachMm { get; }
+    public IReadOnlyList<JointRange> Limits { get; }
+    private C8Profile(string name,int reach,double j2Min,double j2Max)
+    {
+        Name=name; FlangeReachMm=reach;
+        Limits=Array.AsReadOnly(new JointRange[] {
+            new(-240,240),new(j2Min,j2Max),new(-61,202),
+            new(-200,200),new(-135,135),new(-360,360)
+        });
+    }
+    public static IReadOnlyList<C8Profile> Models { get; } =
+        Array.AsReadOnly(new[] {
+            new C8Profile("C8-A701",791,-158,65),
+            new C8Profile("C8-A901",981,-158,65),
+            new C8Profile("C8-A1401",1480,-135,55)
+        });
+    public void Validate(IReadOnlyList<double> q)
+    {
+        if(q.Count!=6) throw new ArgumentException("Six joint angles required.");
+        for(int i=0;i<6;i++)
+            if(!Limits[i].Contains(q[i]))
+                throw new ArgumentOutOfRangeException(nameof(q),
+                    $"{Name}: J{i+1} outside catalog range [{Limits[i].Minimum}, {Limits[i].Maximum}].");
+    }
+}

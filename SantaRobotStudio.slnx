@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="SantaRobotStudio.App/SantaRobotStudio.App.csproj" />
+  <Project Path="SantaRobotStudio.Core/SantaRobotStudio.Core.csproj" />
+  <Project Path="SantaRobotStudio.Epson/SantaRobotStudio.Epson.csproj" />
+  <Project Path="SantaRobotStudio.TestClient/SantaRobotStudio.TestClient.csproj" />
+</Solution>

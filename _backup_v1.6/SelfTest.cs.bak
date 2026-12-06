@@ -1,0 +1,78 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using SantaRobotStudio.Epson;
+using SantaRobotStudio.Core;
+
+internal static class SelfTest
+{
+    public static async Task RunAsync()
+    {
+        int count=0;
+        void Check(bool condition,string name)
+        {
+            if(!condition) throw new Exception("FAIL: "+name);
+            Console.WriteLine("PASS: "+name); count++;
+        }
+        var p=EpsonPose.Parse("1,2,3,4,5,6,7,8,9,10,11,12");
+        Check(p.X==1 && p.J6==12,"Pose parser");
+        try { EpsonPose.Parse("1,2"); throw new Exception("Expected format error"); }
+        catch(FormatException){Check(true,"Reject incomplete pose");}
+        try { EpsonPose.Parse("NaN,2,3,4,5,6,7,8,9,10,11,12"); throw new Exception("Expected format error"); }
+        catch(FormatException){Check(true,"Reject non-finite pose");}
+        Check(EpsonStatus.Parse("#GetStatus,00000000001,0000").Ready,"Status decode");
+        foreach(var profile in C8Profile.Models) profile.Validate(new double[6]);
+        Check(true,"All profile zero positions");
+        try { C8Profile.Models[0].Validate(new double[]{241,0,0,0,0,0}); throw new Exception("Expected range error"); }
+        catch(ArgumentOutOfRangeException){Check(true,"Reject out-of-range point");}
+        var live=EpsonLivePose.Parse("7,1,2,3,4,5,6,7,8,9,10,11,12");
+        Check(live.Sequence==7 && live.Pose.J6==12,"Live telemetry parser");
+        var freshness=new PoseFreshness();
+        Check(!freshness.Observe(7,0),"Initial snapshot not fresh");
+        Check(freshness.Observe(8,500),"Changing counter fresh");
+        Check(!freshness.Observe(8,2100),"Stopped counter stale");
+        freshness.Reset();
+        Check(!freshness.Observe(8,2200),"Reconnect requires new counter");
+        var seed=new double[]{0,20,20,0,10,0};
+        var target=PreviewKinematics.Forward(seed);
+        Check(PreviewKinematics.TryInverse(target,seed,C8Profile.Models[0],out _),"Generic IK exact seed");
+        Check(Math.Abs(PreviewKinematics.Forward(new double[6]).Z-2130)<0.01,"Generic FK straight chain");
+        var listener=new TcpListener(IPAddress.Loopback,0);
+        listener.Start();
+        try {
+            int port=((IPEndPoint)listener.LocalEndpoint).Port;
+            var server=Task.Run(async ()=>{
+                using var socket=await listener.AcceptTcpClientAsync();
+                using var stream=socket.GetStream();
+                using var reader=new StreamReader(stream,Encoding.ASCII);
+                using var writer=new StreamWriter(stream,Encoding.ASCII){AutoFlush=true,NewLine="\r\n"};
+                while(await reader.ReadLineAsync() is string line){
+                    var name=line.Split(',')[0];
+                    var response=name switch{
+                        "$Login"=>"#Login,0",
+                        "$GetStatus"=>"#GetStatus,00000000001,0000",
+                        "$GetCurRobot"=>"#GetCurRobot,1",
+                        "$GetIO"=>"#GetIO,1",
+                        "$GetMemIO"=>"#GetMemIO,0",
+                        "$GetVariable"=>"#GetVariable,1,2,3,4,5,6,7,8,9,10,11,12",
+                        "$Logout"=>"#Logout,0",
+                        _=>"!Unknown,11"};
+                    await writer.WriteLineAsync(response);
+                    if(name=="$Logout")break;
+                }
+            });
+            await using var robot=new EpsonClient();
+            await robot.ConnectAsync("127.0.0.1",port,"");
+            Check(robot.IsConnected,"Loopback login");
+            Check(await robot.GetCurrentRobotAsync()==1,"Robot ID");
+            Check((await robot.GetStatusAsync()).Ready,"Loopback status");
+            Check(await robot.ReadIoAsync(0),"Digital I/O");
+            Check(!await robot.ReadIoAsync(0,true),"Memory I/O");
+            Check(EpsonPose.Parse(await robot.GetVariableAsync("g_StudioPose$")).J6==12,"Loopback pose");
+            await robot.DisconnectAsync();
+            await server.WaitAsync(TimeSpan.FromSeconds(5));
+            Check(!robot.IsConnected,"Graceful logout");
+        } finally {listener.Stop();}
+        Console.WriteLine($"ALL {count} TESTS PASSED (simulated controller only)");
+    }
+}

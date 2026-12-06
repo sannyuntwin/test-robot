@@ -1,0 +1,13 @@
+# Build output
+bin/
+obj/
+publish*/
+verify-*/
+
+# IDE / user files
+.vs/
+.vscode/
+*.user
+*.suo
+*.swp
+.idea/

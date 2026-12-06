@@ -1,0 +1,737 @@
+using System.Globalization;
+using System.IO;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using SantaRobotStudio.Core;
+using SantaRobotStudio.Epson;
+
+namespace SantaRobotStudio.App;
+
+public partial class MainWindow : Window
+{
+    private sealed record CapturedPoint(string Name, DateTimeOffset Time, EpsonPose Pose, bool JointOnly = false);
+
+    private static readonly TimeSpan ArmTimeout = TimeSpan.FromMinutes(2);
+    private static readonly Brush ArmedBrush = new SolidColorBrush(Color.FromRgb(0xF9, 0x73, 0x16));
+    private static readonly Brush DisarmedBrush = new SolidColorBrush(Color.FromRgb(0xE2, 0xE8, 0xF0));
+
+    private EpsonClient? _robot;
+    private readonly PoseFreshness _freshness = new();
+    private bool _busy;
+    private bool _allowClose;
+    private bool _armed;
+    private DateTime _lastMotion = DateTime.MinValue;
+    private CancellationTokenSource? _motionCts;
+    private bool _sequenceRunning;
+    private bool _sequencePaused;
+    private readonly List<CapturedPoint> _points = [];
+    private int _pointNumber;
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        JointControls.ItemsSource = new[] { "J1", "J2", "J3", "J4", "J5", "J6" };
+        CartesianControls.ItemsSource = new[] { "X", "Y", "Z", "U", "V", "W" };
+        ModelPicker.ItemsSource = C8Profile.Models;
+        ModelPicker.SelectionChanged += (_, _) => { if (_armed) Disarm("Robot model changed — motion disabled."); };
+        _timer.Tick += async (_, _) => { CheckArmTimeout(); await PollAsync(); };
+        PreviewKeyDown += async (_, e) =>
+        {
+            if (e.Key == Key.Escape && _robot != null)
+            {
+                e.Handled = true;
+                await StopAllAsync("ESC");
+            }
+        };
+        Closing += async (_, e) =>
+        {
+            if (_allowClose) return;
+            e.Cancel = true;
+            if (_busy) { Message.Text = "Motion or request in progress — press STOP, then close again."; return; }
+            await DisconnectCoreAsync();
+            _allowClose = true;
+            // Close() is ignored while the window is still inside Closing, so defer it.
+            _ = Dispatcher.BeginInvoke(new Action(Close));
+        };
+        UpdateSpeedText();
+        Controls();
+    }
+
+    // ------------------------------------------------------------------
+    // State helpers
+    // ------------------------------------------------------------------
+
+    private C8Profile? Profile => ModelPicker.SelectedItem as C8Profile;
+
+    private MotionSettings Settings => new(
+        (int)Math.Round(SpeedSlider.Value),
+        (int)Math.Round(AccelSlider.Value),
+        HighPower.IsChecked == true);
+
+    private void Controls()
+    {
+        bool connected = _robot != null;
+        ConnectButton.IsEnabled = !connected && !_busy;
+        DisconnectButton.IsEnabled = connected && !_busy;
+        IoButton.IsEnabled = ReadMotorButton.IsEnabled = TeachButton.IsEnabled = connected && !_busy;
+        SnapshotButton.IsEnabled = connected && !_busy && LiveEnabled.IsChecked != true;
+        Ip.IsEnabled = Port.IsEnabled = Password.IsEnabled = !connected && !_busy;
+
+        ArmToggle.IsEnabled = connected;
+        ModelPicker.IsEnabled = !_armed;
+        MotionPanel.IsEnabled = SequencePanel.IsEnabled = connected && _armed && !_busy;
+        MotorOffButton.IsEnabled = ResetButton.IsEnabled = connected && !_busy;
+        StopButton.IsEnabled = connected;
+        PauseButton.IsEnabled = StopProgramButton.IsEnabled = connected;
+        ContinueButton.IsEnabled = connected && _armed;
+    }
+
+    private void Touch() => _lastMotion = DateTime.Now;
+
+    private void CheckArmTimeout()
+    {
+        if (_armed && !_busy && !_sequenceRunning && DateTime.Now - _lastMotion > ArmTimeout)
+            Disarm("Motion auto-disabled after 2 minutes without a motion command.");
+    }
+
+    private bool Confirm(string text, string title = "Confirm robot motion") =>
+        MessageBox.Show(this, text, title, MessageBoxButton.YesNo, MessageBoxImage.Warning,
+            MessageBoxResult.No) == MessageBoxResult.Yes;
+
+    private static double StepValue(ComboBox box) =>
+        double.Parse((string)((ComboBoxItem)box.SelectedItem).Content, CultureInfo.InvariantCulture);
+
+    // ------------------------------------------------------------------
+    // Connection and monitoring
+    // ------------------------------------------------------------------
+
+    private async void Connect_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _robot != null) return;
+        if (!int.TryParse(Port.Text, out var port) || port < 1 || port > 65535)
+        { Message.Text = "Invalid TCP port."; return; }
+        _busy = true; Controls();
+        try
+        {
+            _robot = new EpsonClient();
+            _robot.LogReceived += line => Dispatcher.InvokeAsync(() =>
+            {
+                if (CommandLog.Text.Length > 25000) CommandLog.Clear();
+                CommandLog.AppendText($"{DateTime.Now:HH:mm:ss.fff} {line}\n");
+                CommandLog.ScrollToEnd();
+            });
+            await _robot.ConnectAsync(Ip.Text.Trim(), port, Password.Password);
+            var number = await _robot.GetCurrentRobotAsync();
+            Connection.Text = $"CONNECTED • Robot {number}";
+            Message.Text = "Connected. Select the robot model and press ENABLE MOTION to operate.";
+            _timer.Start();
+        }
+        catch (Exception ex)
+        { await DisconnectCoreAsync(); Message.Text = ex.Message; }
+        finally { Password.Clear(); _busy = false; Controls(); }
+        await PollAsync();
+    }
+
+    private async Task PollAsync()
+    {
+        if (_busy || _robot == null) return;
+        _busy = true; Controls();
+        try
+        {
+            var s = await _robot.GetStatusAsync();
+            Status.Text = $"Ready: {s.Ready}   Auto: {s.Auto}   Running: {s.Running}   Paused: {s.Paused}   Error: {s.Error}\n" +
+                          $"E-stop: {s.EStop}   Safeguard: {s.Safeguard}   Warning: {s.Warning}   Teach: {s.Teach}   Code: {s.ErrorCode:D4}";
+            Updated.Text = $"Last status: {DateTime.Now:HH:mm:ss.fff}";
+            if (_armed && (s.EStop || s.Safeguard || s.Error || s.SeriousError))
+                Disarm(s.EStop ? "Emergency stop detected — motion disabled."
+                     : s.Safeguard ? "Safeguard open — motion disabled."
+                     : $"Controller error {s.ErrorCode:D4} — motion disabled.");
+            if (LiveEnabled.IsChecked == true) await ReadLiveAsync();
+        }
+        catch (Exception ex)
+        { await DisconnectCoreAsync(); Message.Text = ex.Message; }
+        finally { _busy = false; Controls(); }
+    }
+
+    private void LiveToggle(object sender, RoutedEventArgs e)
+    {
+        _freshness.Reset();
+        ClearPose();
+        if (PoseQuality != null) PoseQuality.Text = "Waiting for position read";
+        if (SnapshotButton != null) SnapshotButton.IsEnabled = _robot != null && !_busy && LiveEnabled.IsChecked != true;
+    }
+
+    private async Task ReadLiveAsync()
+    {
+        if (_robot == null) return;
+        try
+        {
+            var pose = await _robot.ReadActualPoseAsync();
+            if (LiveEnabled.IsChecked != true) return;
+            DisplayPose(pose);
+            PoseQuality.Text = $"Direct position read • {DateTime.Now:HH:mm:ss.fff} (sequential samples)";
+        }
+        catch (Exception ex) when (ex is EpsonException or FormatException or OverflowException)
+        {
+            _freshness.Reset();
+            ClearPose();
+            PoseQuality.Text = $"Telemetry unavailable: {ex.Message}";
+        }
+    }
+
+    private void DisplayPose(EpsonPose p)
+    {
+        Cartesian.Text = FormattableString.Invariant($"X {p.X:F3}  Y {p.Y:F3}  Z {p.Z:F3}\nU {p.U:F3}  V {p.V:F3}  W {p.W:F3}");
+        Joints.Text = FormattableString.Invariant($"J1 {p.J1:F3}  J2 {p.J2:F3}  J3 {p.J3:F3}\nJ4 {p.J4:F3}  J5 {p.J5:F3}  J6 {p.J6:F3}");
+        LivePreview.RenderPose(p.JointArray());
+        LivePreview.Visibility = Visibility.Visible;
+    }
+
+    private async void Snapshot_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _robot == null) return;
+        _busy = true; Controls();
+        ClearPose();
+        try
+        {
+            var p = await _robot.ReadActualPoseAsync();
+            DisplayPose(p);
+            PoseQuality.Text = $"Direct snapshot • {DateTime.Now:HH:mm:ss.fff}";
+            Message.Text = "Position retrieved.";
+        }
+        catch (Exception ex)
+        {
+            if (_robot is { IsConnected: false }) await DisconnectCoreAsync();
+            Message.Text = $"Pose unavailable: {ex.Message}";
+        }
+        finally { _busy = false; Controls(); }
+    }
+
+    private async void Disconnect_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        _busy = true; Controls();
+        try { await DisconnectCoreAsync(); }
+        finally { _busy = false; Controls(); }
+    }
+
+    private async void Io_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _robot == null) return;
+        if (!int.TryParse(IoBit.Text, out int bit) || bit < 0)
+        { IoValue.Text = "Invalid bit"; return; }
+        _busy = true; Controls(); IoValue.Text = "Reading...";
+        try
+        {
+            bool memory = MemoryIo.IsChecked == true;
+            bool value = await _robot.ReadIoAsync(bit, memory);
+            IoValue.Text = $"{(memory ? "Memory" : "Digital")} {bit}: {(value ? "ON" : "OFF")} @ {DateTime.Now:HH:mm:ss}";
+        }
+        catch (Exception ex)
+        {
+            if (_robot is { IsConnected: false }) await DisconnectCoreAsync();
+            IoValue.Text = "Unavailable"; Message.Text = ex.Message;
+        }
+        finally { _busy = false; Controls(); }
+    }
+
+    private async void ReadMotor_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _robot == null) return;
+        _busy = true; Controls(); MotorState.Text = "Motor: reading...";
+        try { MotorState.Text = await _robot.ReadMotorStateAsync() ? "Motor: ON (readback)" : "Motor: OFF (readback)"; }
+        catch (Exception ex) { MotorState.Text = "Motor: UNKNOWN"; Message.Text = ex.Message; if (_robot is { IsConnected: false }) await DisconnectCoreAsync(); }
+        finally { _busy = false; Controls(); }
+    }
+
+    // ------------------------------------------------------------------
+    // Motion enable (arming)
+    // ------------------------------------------------------------------
+
+    private void Arm_Checked(object sender, RoutedEventArgs e)
+    {
+        if (_armed) return;
+        if (_robot == null || Profile is not { } profile)
+        {
+            ArmToggle.IsChecked = false;
+            Message.Text = _robot == null ? "Connect first." : "Select the robot model before enabling motion.";
+            return;
+        }
+        if (!Confirm(
+                $"Enable remote motion for {profile.Name}?\n\n" +
+                "• The cell is clear of people and obstacles.\n" +
+                "• The hardware emergency stop is within reach.\n" +
+                "• Tool, base and controller limits (Range/XYLim) are configured.\n\n" +
+                "The software STOP button is not a safety-rated stop.",
+                "Enable motion"))
+        {
+            ArmToggle.IsChecked = false;
+            return;
+        }
+        _armed = true;
+        Touch();
+        ArmToggle.Content = "MOTION ENABLED — click to disable";
+        ArmToggle.Background = ArmedBrush;
+        ArmState.Text = $"Motion enabled • {profile.Name} limits • auto-disable after {ArmTimeout.TotalMinutes:0} min idle";
+        Message.Text = "Motion enabled.";
+        Controls();
+    }
+
+    private void Arm_Unchecked(object sender, RoutedEventArgs e)
+    {
+        if (_armed) Disarm("Motion disabled by operator.");
+    }
+
+    private void Disarm(string reason)
+    {
+        bool wasArmed = _armed;
+        _armed = false;
+        _motionCts?.Cancel();
+        if (ArmToggle.IsChecked == true) ArmToggle.IsChecked = false;
+        ArmToggle.Content = "ENABLE MOTION";
+        ArmToggle.Background = DisarmedBrush;
+        ArmState.Text = "Motion disabled • " + reason;
+        if (wasArmed) Message.Text = reason;
+        Controls();
+    }
+
+    private void HighPower_Checked(object sender, RoutedEventArgs e)
+    {
+        if (!Confirm("Switch to HIGH power?\n\nFull speed and acceleration become available. " +
+                     "Only use this with the safeguard closed and the program verified at low power.",
+                     "High power"))
+            HighPower.IsChecked = false;
+    }
+
+    private void Speed_Changed(object sender, RoutedPropertyChangedEventArgs<double> e) => UpdateSpeedText();
+
+    private void UpdateSpeedText()
+    {
+        if (SpeedValue == null || AccelValue == null || SpeedSlider == null || AccelSlider == null) return;
+        var s = Settings;
+        SpeedValue.Text = $"{s.SpeedPercent} %  ({s.LinearSpeedMmPerSec} mm/s)";
+        AccelValue.Text = $"{s.AccelPercent} %  ({s.LinearAccelMmPerSec2} mm/s²)";
+    }
+
+    // ------------------------------------------------------------------
+    // Generic runner for robot operations
+    // ------------------------------------------------------------------
+
+    /// <summary>
+    /// Runs one robot operation with the UI locked. Precondition/limit failures
+    /// (nothing moved) keep motion enabled; controller faults disable it.
+    /// </summary>
+    private async Task RunAsync(string label, Func<EpsonClient, CancellationToken, Task<EpsonPose?>> op, bool needsArm)
+    {
+        if (_busy || _robot == null) return;
+        if (needsArm && !_armed) { Message.Text = "Press ENABLE MOTION first."; return; }
+
+        var robot = _robot;
+        using var cts = new CancellationTokenSource();
+        _motionCts = cts;
+        _busy = true; Controls();
+        Message.Text = label + "...";
+        try
+        {
+            var pose = await op(robot, cts.Token);
+            if (needsArm) Touch();
+            if (pose != null)
+            {
+                DisplayPose(pose);
+                PoseQuality.Text = $"After {label} • {DateTime.Now:HH:mm:ss.fff}";
+            }
+            Message.Text = $"{label}: done.";
+        }
+        catch (OperationCanceledException)
+        {
+            Message.Text = $"{label}: stopped.";
+        }
+        catch (Exception ex) when (ex is ArgumentException or FormatException or InvalidOperationException)
+        {
+            // Rejected before any motion command was sent.
+            Message.Text = $"{label} rejected: {ex.Message}";
+        }
+        catch (Exception ex)
+        {
+            if (needsArm) Disarm($"{label} failed — motion disabled.");
+            Message.Text = $"{label} failed: {ex.Message}";
+            if (robot is { IsConnected: false }) await DisconnectCoreAsync();
+        }
+        finally
+        {
+            _motionCts = null;
+            _busy = false;
+            Controls();
+        }
+    }
+
+    private async Task StopAllAsync(string source)
+    {
+        _sequencePaused = false;
+        _motionCts?.Cancel();
+        if (_armed) Disarm($"{source}: STOP — motion disabled.");
+        var robot = _robot;
+        if (robot == null) return;
+        try
+        {
+            await robot.StopAllAsync();
+            Message.Text = $"{source}: Abort + Stop sent. Not a safety-rated stop — verify the robot has halted.";
+        }
+        catch (Exception ex)
+        {
+            Message.Text = $"STOP command failed: {ex.Message} — USE THE HARDWARE E-STOP.";
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Manual control
+    // ------------------------------------------------------------------
+
+    private async void Stop_Click(object sender, RoutedEventArgs e) => await StopAllAsync("STOP");
+
+    private async void MotorOn_Click(object sender, RoutedEventArgs e) =>
+        await RunAsync("Motor ON", async (r, _) =>
+        {
+            MotorState.Text = "Motor: UNKNOWN (awaiting readback)";
+            await r.SetMotorAsync(true);
+            MotorState.Text = "Motor: ON (readback)";
+            return null;
+        }, needsArm: true);
+
+    private async void MotorOff_Click(object sender, RoutedEventArgs e) =>
+        await RunAsync("Motor OFF", async (r, _) =>
+        {
+            MotorState.Text = "Motor: UNKNOWN (awaiting readback)";
+            await r.SetMotorAsync(false);
+            MotorState.Text = "Motor: OFF (readback)";
+            return null;
+        }, needsArm: false);
+
+    private async void Reset_Click(object sender, RoutedEventArgs e) =>
+        await RunAsync("Reset alarm", async (r, _) =>
+        {
+            await r.ResetAsync();
+            MotorState.Text = "Motor: UNKNOWN (read after reset)";
+            return null;
+        }, needsArm: false);
+
+    private async void Home_Click(object sender, RoutedEventArgs e)
+    {
+        var settings = Settings;
+        if (!Confirm($"Move to the controller HOME position?\n{settings}")) return;
+        await RunAsync("Home", async (r, ct) =>
+        {
+            await r.HomeAsync(settings, ct);
+            return await r.ReadActualPoseAsync();
+        }, needsArm: true);
+    }
+
+    private async void JointMinus_Click(object sender, RoutedEventArgs e) => await JogJointAsync(sender, -1);
+    private async void JointPlus_Click(object sender, RoutedEventArgs e) => await JogJointAsync(sender, +1);
+
+    private async Task JogJointAsync(object sender, int sign)
+    {
+        if (sender is not FrameworkElement { Tag: string axis }) return;
+        if (Profile is not { } profile) { Message.Text = "Select the robot model."; return; }
+        int joint = axis[1] - '0';
+        double step = sign * StepValue(JointStep);
+        var settings = Settings;
+        await RunAsync(FormattableString.Invariant($"Jog {axis} {step:+0.###;-0.###}°"),
+            async (r, ct) => await r.JogJointAsync(joint, step, profile, settings, ct), needsArm: true);
+    }
+
+    private async void CartesianMinus_Click(object sender, RoutedEventArgs e) => await JogCartesianAsync(sender, -1);
+    private async void CartesianPlus_Click(object sender, RoutedEventArgs e) => await JogCartesianAsync(sender, +1);
+
+    private async Task JogCartesianAsync(object sender, int sign)
+    {
+        if (sender is not FrameworkElement { Tag: string axis }) return;
+        double step = sign * StepValue(CartesianStep);
+        var settings = Settings;
+        string unit = axis is "X" or "Y" or "Z" ? "mm" : "°";
+        await RunAsync(FormattableString.Invariant($"Jog {axis} {step:+0.###;-0.###} {unit}"),
+            async (r, ct) => await r.JogCartesianAsync(axis[0], step, settings, ct), needsArm: true);
+    }
+
+    // ------------------------------------------------------------------
+    // Points, sequences and programs
+    // ------------------------------------------------------------------
+
+    private static string Describe(CapturedPoint p) => p.JointOnly
+        ? FormattableString.Invariant($"{p.Name}  J {p.Pose.J1:F1} {p.Pose.J2:F1} {p.Pose.J3:F1} {p.Pose.J4:F1} {p.Pose.J5:F1} {p.Pose.J6:F1}")
+        : FormattableString.Invariant($"{p.Name}  X {p.Pose.X:F3}  Y {p.Pose.Y:F3}  Z {p.Pose.Z:F3}");
+
+    private void AddPoint(CapturedPoint point)
+    {
+        _points.Add(point);
+        ActualPoints.Items.Add(Describe(point));
+    }
+
+    private async void Teach_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var (_, pose, _) = await ReadCommissioningSnapshotAsync();
+            var point = new CapturedPoint("P" + (++_pointNumber), DateTimeOffset.Now, pose);
+            AddPoint(point);
+            DisplayPose(pose); PoseQuality.Text = "Taught actual point";
+            Message.Text = $"{point.Name} taught.";
+        }
+        catch (Exception ex) { Message.Text = ex.Message; if (_robot is { IsConnected: false }) await DisconnectCoreAsync(); }
+    }
+
+    private void RemovePoint_Click(object sender, RoutedEventArgs e)
+    {
+        if (_sequenceRunning) { Message.Text = "Stop the sequence before editing points."; return; }
+        int i = ActualPoints.SelectedIndex;
+        if (i >= 0 && i < _points.Count) { _points.RemoveAt(i); ActualPoints.Items.RemoveAt(i); }
+    }
+
+    private void ExportPoints_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "JSON points|*.json", FileName = "robot-points.json" };
+            if (dialog.ShowDialog(this) == true)
+            {
+                File.WriteAllText(dialog.FileName, JsonSerializer.Serialize(
+                    new { Purpose = "Taught robot points (joint angles are the motion target)", Model = Profile?.Name, Points = _points },
+                    new JsonSerializerOptions { WriteIndented = true }));
+                Message.Text = "Points exported.";
+            }
+        }
+        catch (Exception ex) { Message.Text = ex.Message; }
+    }
+
+    private void ImportPoints_Click(object sender, RoutedEventArgs e)
+    {
+        if (_sequenceRunning) { Message.Text = "Stop the sequence before editing points."; return; }
+        try
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "JSON points or offline workspace|*.json" };
+            if (dialog.ShowDialog(this) != true) return;
+            if (new FileInfo(dialog.FileName).Length > 2_000_000) throw new FormatException("File too large.");
+            using var doc = JsonDocument.Parse(File.ReadAllText(dialog.FileName));
+            var array = doc.RootElement.ValueKind == JsonValueKind.Array
+                ? doc.RootElement
+                : doc.RootElement.GetProperty("Points");
+            var imported = array.EnumerateArray().Select(ParsePoint).ToList();
+            if (_points.Count + imported.Count > 1000) throw new FormatException("Too many points (max 1000).");
+            if (Profile is { } profile)
+                foreach (var p in imported) profile.Validate(p.Pose.JointArray());
+            foreach (var p in imported) AddPoint(p);
+            Message.Text = $"Imported {imported.Count} points. Joint limits are re-checked before every move.";
+        }
+        catch (Exception ex) { Message.Text = "Import failed: " + ex.Message; }
+    }
+
+    private static CapturedPoint ParsePoint(JsonElement el)
+    {
+        string name = el.TryGetProperty("Name", out var n) && n.ValueKind == JsonValueKind.String
+            ? n.GetString() ?? "P" : "P";
+
+        if (el.TryGetProperty("Pose", out var pose))
+        {
+            double P(string key) => pose.GetProperty(key).GetDouble();
+            var full = new EpsonPose(P("X"), P("Y"), P("Z"), P("U"), P("V"), P("W"),
+                P("J1"), P("J2"), P("J3"), P("J4"), P("J5"), P("J6"));
+            if (full.JointArray().Any(v => !double.IsFinite(v))) throw new FormatException($"{name}: invalid joint value.");
+            bool jointOnly = el.TryGetProperty("JointOnly", out var jo) && jo.ValueKind == JsonValueKind.True;
+            return new CapturedPoint(name, DateTimeOffset.Now, full, jointOnly);
+        }
+
+        double J(string key) => el.GetProperty(key).GetDouble();
+        var q = new[] { J("J1"), J("J2"), J("J3"), J("J4"), J("J5"), J("J6") };
+        if (q.Any(v => !double.IsFinite(v))) throw new FormatException($"{name}: invalid joint value.");
+        return new CapturedPoint(name, DateTimeOffset.Now,
+            new EpsonPose(0, 0, 0, 0, 0, 0, q[0], q[1], q[2], q[3], q[4], q[5]), JointOnly: true);
+    }
+
+    private async void MoveToPoint_Click(object sender, RoutedEventArgs e)
+    {
+        int i = ActualPoints.SelectedIndex;
+        if (i < 0 || i >= _points.Count) { Message.Text = "Select a point first."; return; }
+        if (Profile is not { } profile) { Message.Text = "Select the robot model."; return; }
+        var point = _points[i];
+        var settings = Settings;
+        if (!Confirm($"Joint move (Go) to {point.Name}?\n{Describe(point)}\n{settings}")) return;
+        await RunAsync($"Move to {point.Name}", async (r, ct) =>
+        {
+            await r.MoveToJointsAsync(point.Pose.JointArray(), profile, settings, ct);
+            return await r.ReadActualPoseAsync();
+        }, needsArm: true);
+    }
+
+    private async void StartSequence_Click(object sender, RoutedEventArgs e)
+    {
+        if (_points.Count == 0) { Message.Text = "Teach or import points first."; return; }
+        if (Profile is not { } profile) { Message.Text = "Select the robot model."; return; }
+        var points = _points.ToArray();
+        try
+        {
+            foreach (var p in points) profile.Validate(p.Pose.JointArray());
+        }
+        catch (ArgumentException ex) { Message.Text = "Sequence rejected: " + ex.Message; return; }
+
+        bool loop = LoopSequence.IsChecked == true;
+        var settings = Settings;
+        if (!Confirm($"Run {points.Length} points in order{(loop ? ", repeating until STOP" : "")}?\n" +
+                     $"First move: Go to {points[0].Name}\n{settings}")) return;
+
+        await RunAsync("Sequence", async (r, ct) =>
+        {
+            _sequenceRunning = true;
+            _sequencePaused = false;
+            Controls();
+            try
+            {
+                int cycle = 0;
+                do
+                {
+                    cycle++;
+                    for (int i = 0; i < points.Length; i++)
+                    {
+                        while (_sequencePaused)
+                        {
+                            SequenceState.Text = $"PAUSED before {points[i].Name} — Continue or STOP";
+                            await Task.Delay(100, ct);
+                        }
+                        ct.ThrowIfCancellationRequested();
+                        SequenceState.Text = $"Cycle {cycle} • moving to {points[i].Name} ({i + 1}/{points.Length})";
+                        ActualPoints.SelectedIndex = i;
+                        await r.MoveToJointsAsync(points[i].Pose.JointArray(), profile, settings, ct);
+                        Touch();
+                        DisplayPose(await r.ReadActualPoseAsync());
+                    }
+                } while (loop && !ct.IsCancellationRequested);
+                return null;
+            }
+            finally
+            {
+                _sequenceRunning = false;
+                _sequencePaused = false;
+                SequenceState.Text = "Sequence idle";
+            }
+        }, needsArm: true);
+    }
+
+    private async void StartProgram_Click(object sender, RoutedEventArgs e)
+    {
+        if (!int.TryParse(ProgramNumber.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int fn) || fn < 0 || fn > 63)
+        { Message.Text = "Main function number must be 0–63."; return; }
+        if (!Confirm($"Start controller main function {fn}?\nThe controller program defines its own motion and speed.")) return;
+        await RunAsync($"Start program {fn}", async (r, _) =>
+        {
+            await r.StartProgramAsync(fn);
+            return null;
+        }, needsArm: true);
+    }
+
+    private async void Pause_Click(object sender, RoutedEventArgs e)
+    {
+        if (_sequenceRunning)
+        {
+            _sequencePaused = true;
+            Message.Text = "Sequence will hold after the current move. Press STOP to halt immediately.";
+            return;
+        }
+        await DirectAsync("Pause program", r => r.PauseProgramAsync());
+    }
+
+    private async void Continue_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_armed) { Message.Text = "Press ENABLE MOTION first."; return; }
+        if (_sequenceRunning)
+        {
+            _sequencePaused = false;
+            Touch();
+            Message.Text = "Sequence continuing.";
+            return;
+        }
+        Touch();
+        await DirectAsync("Continue program", r => r.ContinueProgramAsync());
+    }
+
+    private async void StopProgram_Click(object sender, RoutedEventArgs e) =>
+        await DirectAsync("Stop program", r => r.StopProgramAsync());
+
+    /// <summary>Out-of-band commands that may be sent while another operation is in progress.</summary>
+    private async Task DirectAsync(string label, Func<EpsonClient, Task> op)
+    {
+        var robot = _robot;
+        if (robot == null) return;
+        try
+        {
+            await op(robot);
+            Message.Text = $"{label}: sent.";
+        }
+        catch (Exception ex)
+        {
+            Message.Text = $"{label} failed: {ex.Message}";
+            if (robot is { IsConnected: false } && !_busy) await DisconnectCoreAsync();
+        }
+    }
+
+    private void ClearLog_Click(object sender, RoutedEventArgs e) => CommandLog.Clear();
+
+    // ------------------------------------------------------------------
+    // Other windows
+    // ------------------------------------------------------------------
+
+    private void Commissioning_Click(object sender, RoutedEventArgs e)
+    {
+        new CommissioningWindow(ReadCommissioningSnapshotAsync) { Owner = this }.Show();
+    }
+
+    private async Task<(EpsonStatus, EpsonPose, bool?)> ReadCommissioningSnapshotAsync()
+    {
+        if (_busy || _robot == null) throw new InvalidOperationException("Connect first or retry after current request.");
+        _busy = true; Controls();
+        try
+        {
+            var status = await _robot.GetStatusAsync();
+            var pose = await _robot.ReadActualPoseAsync();
+            bool? motor = null;
+            try { motor = await _robot.ReadMotorStateAsync(); }
+            catch (Exception ex) when (ex is EpsonException or FormatException) { }
+            return (status, pose, motor);
+        }
+        finally { _busy = false; Controls(); }
+    }
+
+    private void Offline_Click(object sender, RoutedEventArgs e)
+    {
+        new OfflineStudio { Owner = this }.Show();
+    }
+
+    private void ClearPose()
+    {
+        if (Cartesian == null || Joints == null) return;
+        if (LivePreview != null) LivePreview.Visibility = Visibility.Collapsed;
+        Cartesian.Text = "X —     Y —     Z —\nU —     V —     W —";
+        Joints.Text = "J1 —    J2 —    J3 —\nJ4 —    J5 —    J6 —";
+    }
+
+    private async Task DisconnectCoreAsync()
+    {
+        _timer.Stop();
+        Disarm("Disconnected.");
+        var robot = _robot; _robot = null;
+        if (robot != null) await robot.DisposeAsync();
+        Connection.Text = "OFFLINE";
+        Status.Text = "Controller status unavailable";
+        Updated.Text = "Last status: —";
+        IoValue.Text = "—";
+        MotorState.Text = "Motor: UNKNOWN";
+        _freshness.Reset();
+        ClearPose();
+        PoseQuality.Text = "Offline — no position data";
+        Message.Text = "Disconnected.";
+        Controls();
+    }
+}

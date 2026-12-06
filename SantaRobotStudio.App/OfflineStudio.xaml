@@ -1,0 +1,70 @@
+<Window x:Class="SantaRobotStudio.App.OfflineStudio"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="clr-namespace:SantaRobotStudio.App"
+ Title="Santa Robot Studio | Offline Workspace" Width="1050" Height="820" Background="#111827" Foreground="#F1F5F9">
+ <DockPanel Margin="20">
+  <StackPanel DockPanel.Dock="Top">
+   <TextBlock Text="OFFLINE WORKSPACE" FontSize="25" FontWeight="Bold" Foreground="#FB923C"/>
+   <TextBlock Text="Simulation only • No controller commands • No collision or reachability validation" Foreground="#FBBF24" Margin="0,8"/>
+   <WrapPanel Margin="0,8">
+    <TextBlock Text="Preview model:" VerticalAlignment="Center" Margin="4"/>
+    <ComboBox x:Name="ModelPicker" Width="120" DisplayMemberPath="Name" Margin="4"/>
+    <Button Content="Add point" Click="Add_Click" Padding="12,6" Margin="3"/>
+    <Button Content="Remove selected" Click="Remove_Click" Padding="12,6" Margin="3"/>
+    <Button Content="Save JSON" Click="Save_Click" Padding="12,6" Margin="3"/>
+    <Button Content="Open JSON" Click="Open_Click" Padding="12,6" Margin="3"/>
+    <Button Content="Preview sequence" Click="Play_Click" Padding="12,6" Margin="3"/>
+    <Button Content="Stop preview" Click="Stop_Click" Padding="12,6" Margin="3"/>
+   </WrapPanel>
+  </StackPanel>
+  <TextBlock DockPanel.Dock="Bottom" x:Name="Info" Text="Enter joint angles in degrees. Row order defines preview sequence." TextWrapping="Wrap" Margin="0,12"/>
+  <Grid>
+   <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+   <DataGrid x:Name="Points" AutoGenerateColumns="False" CanUserAddRows="False" SelectionMode="Single" Margin="0,0,0,12">
+    <DataGrid.Columns>
+     <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*"/>
+     <DataGridTextColumn Header="J1" Binding="{Binding J1}" Width="*"/>
+     <DataGridTextColumn Header="J2" Binding="{Binding J2}" Width="*"/>
+     <DataGridTextColumn Header="J3" Binding="{Binding J3}" Width="*"/>
+     <DataGridTextColumn Header="J4" Binding="{Binding J4}" Width="*"/>
+     <DataGridTextColumn Header="J5" Binding="{Binding J5}" Width="*"/>
+     <DataGridTextColumn Header="J6" Binding="{Binding J6}" Width="*"/>
+     <DataGridTextColumn Header="Duration (s)" Binding="{Binding Seconds}" Width="*"/>
+    </DataGrid.Columns>
+   </DataGrid>
+   <Grid Grid.Row="1">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+    <StackPanel>
+    <TextBlock Text="Generic 6-axis illustration (not calibrated C8)" Foreground="#FBBF24"/>
+    <TextBlock x:Name="FkInfo" Text="Generic TCP" TextWrapping="Wrap"/>
+    <WrapPanel>
+     <ComboBox x:Name="CartesianAxis" SelectedIndex="0" Width="65"><ComboBoxItem>X</ComboBoxItem><ComboBoxItem>Y</ComboBoxItem><ComboBoxItem>Z</ComboBoxItem></ComboBox>
+     <Button Content="-10 mm" Click="CartesianMinus_Click" Margin="3"/>
+     <Button Content="+10 mm" Click="CartesianPlus_Click" Margin="3"/>
+     <Button Content="Preview selected" Click="SelectPose_Click" Margin="3"/>
+    </WrapPanel>
+    <local:RobotPreview x:Name="Preview" Height="200"/>
+    <WrapPanel>
+     <ComboBox x:Name="JogAxis" SelectedIndex="0" Width="65"><ComboBoxItem>J1</ComboBoxItem><ComboBoxItem>J2</ComboBoxItem><ComboBoxItem>J3</ComboBoxItem><ComboBoxItem>J4</ComboBoxItem><ComboBoxItem>J5</ComboBoxItem><ComboBoxItem>J6</ComboBoxItem></ComboBox>
+     <Button Content="-5°" Click="JogMinus_Click" Margin="4"/>
+     <Button Content="+5°" Click="JogPlus_Click" Margin="4"/>
+     <Button Content="Capture simulated point" Click="Capture_Click" Margin="4"/>
+    </WrapPanel>
+    </StackPanel>
+    <StackPanel Grid.Column="1">
+    <TextBlock Text="Joint angle preview — interpolated, not physical trajectory" FontSize="18" Margin="0,8"/>
+    <ItemsControl x:Name="Axes">
+     <ItemsControl.ItemTemplate><DataTemplate>
+      <Grid Margin="0,5"><Grid.ColumnDefinitions><ColumnDefinition Width="55"/><ColumnDefinition Width="*"/><ColumnDefinition Width="100"/></Grid.ColumnDefinitions>
+       <TextBlock Text="{Binding Name}"/>
+       <ProgressBar Grid.Column="1" Minimum="-360" Maximum="360" Value="{Binding Value}" Height="16"/>
+       <TextBlock Grid.Column="2" Text="{Binding Value, StringFormat=F2}" Margin="12,0"/>
+      </Grid>
+     </DataTemplate></ItemsControl.ItemTemplate>
+    </ItemsControl>
+   </StackPanel>
+   </Grid>
+  </Grid>
+ </DockPanel>
+</Window>

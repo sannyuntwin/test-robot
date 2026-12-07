@@ -125,7 +125,7 @@
         <TextBlock x:Name="Joints" Text="J1 —    J2 —    J3 —&#x0a;J4 —    J5 —    J6 —" FontSize="15" FontFamily="Consolas" Margin="0,4,0,0" TextWrapping="Wrap"/>
         <TextBlock x:Name="PreviewHint" Text="Standard 6-axis arm — select a robot model to scale it." Style="{StaticResource Hint}"/>
        </StackPanel>
-       <local:RobotPreview x:Name="LivePreview" Grid.Row="1" MinHeight="280" Margin="0,10,0,0"/>
+       <local:RobotPreview x:Name="LivePreview" Grid.Row="1" MinHeight="280" Margin="0,10,0,0" ShowReadout="False"/>
       </Grid>
      </Border>
 
@@ -313,7 +313,16 @@
      <Grid.ColumnDefinitions><ColumnDefinition Width="1.3*"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
      <Border Style="{StaticResource Card}" Margin="0,0,8,0">
       <DockPanel>
-       <TextBlock DockPanel.Dock="Top" Text="POINT SEQUENCE" Style="{StaticResource SectionTitle}"/>
+       <Button DockPanel.Dock="Top" Content="Open Point Flow Designer" Click="PointFlow_Click" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Margin="0,0,0,8"/>
+       <TextBlock DockPanel.Dock="Top" Text="POINT FLOW" Style="{StaticResource SectionTitle}"/>
+       <TextBlock DockPanel.Dock="Top" x:Name="FlowSummary" Text="No flow loaded." Style="{StaticResource Hint}"/>
+       <ListBox DockPanel.Dock="Top" x:Name="FlowRunList" Height="180" DisplayMemberPath="Description" FontSize="13"/>
+       <WrapPanel DockPanel.Dock="Top" Margin="0,8,0,8">
+        <Button x:Name="RunFlowButton" Content="Run flow once" Click="RunFlow_Click" Style="{StaticResource PrimaryButton}" IsEnabled="False"/>
+        <Button x:Name="StepFlowButton" Content="Run next step" Click="StepFlow_Click" IsEnabled="False"/>
+        <Button x:Name="ResetFlowButton" Content="Reset flow cursor" Click="ResetFlow_Click"/>
+       </WrapPanel>
+       <TextBlock DockPanel.Dock="Top" Text="LEGACY POINT SEQUENCE" Style="{StaticResource SectionTitle}"/>
        <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Text="Runs the taught points from top to bottom. Change the order on the Jog &amp; Teach tab."/>
        <TextBlock DockPanel.Dock="Top" x:Name="SequenceState" Text="Sequence idle" FontSize="18" FontWeight="SemiBold" Margin="0,8"/>
        <StackPanel DockPanel.Dock="Bottom" x:Name="SequencePanel" IsEnabled="False" ToolTipService.ShowOnDisabled="True" Margin="0,8,0,0">

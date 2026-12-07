@@ -178,6 +178,14 @@ public partial class MainWindow : Window
         PauseButton.IsEnabled = StopProgramButton.IsEnabled = connected;
         ContinueButton.IsEnabled = connected && _armed;
         PointGrid.IsReadOnly = _sequenceRunning;
+        if (RunFlowButton != null)
+        {
+            bool flowReady = connected && !busy && _armed && _motorOn == true &&
+                _flowDraft.Length > 0 && _modelLocked && !_modelMismatch &&
+                !string.IsNullOrEmpty(_flowModel) && string.Equals(_flowModel,_detectedModel,StringComparison.OrdinalIgnoreCase);
+            RunFlowButton.IsEnabled = StepFlowButton.IsEnabled = flowReady;
+            ResetFlowButton.IsEnabled = !busy;
+        }
         UpdateStatusBar();
     }
 
@@ -919,6 +927,25 @@ public partial class MainWindow : Window
     // Points
     // ------------------------------------------------------------------
 
+    private PointFlowWindow.FlowStep[] _flowDraft = [];
+    private string? _flowModel;
+    private int _flowCursor;
+    private void PointFlow_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy && !_polling) { Message.Text = "Finish the current operation before editing a flow."; return; }
+        CommitGridEdits();
+        string? model = _detectedModel;
+        var initial = string.Equals(_flowModel,model,StringComparison.OrdinalIgnoreCase) ? _flowDraft : [];
+        var window = new PointFlowWindow(_points.ToArray(),model,initial,(steps,m)=>
+        {
+            _flowDraft=steps; _flowModel=m; _flowCursor=0;
+            FlowRunList.ItemsSource=_flowDraft;
+            FlowSummary.Text=$"{steps.Length} steps • {m ?? "unverified model"} • saved joint snapshots";
+            Controls();
+        }) { Owner=this };
+        window.ShowDialog();
+    }
+
     private PointRow? SelectedPoint => PointGrid.SelectedItem as PointRow;
 
     private void CommitGridEdits()
@@ -1136,6 +1163,85 @@ public partial class MainWindow : Window
         }, needsArm: true);
     }
 
+    private async void RunFlow_Click(object sender, RoutedEventArgs e) => await ExecuteFlowAsync(false);
+    private async void StepFlow_Click(object sender, RoutedEventArgs e) => await ExecuteFlowAsync(true);
+    private void ResetFlow_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy && !_polling) return;
+        _flowCursor=0;
+        FlowRunList.SelectedIndex=-1;
+        FlowSummary.Text=$"{_flowDraft.Length} steps • cursor reset";
+    }
+
+    private async Task ExecuteFlowAsync(bool singleStep)
+    {
+        if (MotionBlockReason(true,true) is { } reason) { Message.Text=reason; return; }
+        if (Profile is not { } profile || !_modelLocked || _modelMismatch ||
+            string.IsNullOrEmpty(_flowModel) || !string.Equals(_flowModel,_detectedModel,StringComparison.OrdinalIgnoreCase))
+        { Message.Text="Flow requires a verified matching controller model."; return; }
+        var steps=_flowDraft.Select(s=>s with { Joints=s.Joints?.ToArray() }).ToArray();
+        try
+        {
+            PointFlowWindow.Validate(steps);
+            foreach(var s in steps) if(s.Kind=="Go") profile.Validate(s.Joints!);
+        }
+        catch(Exception ex){Message.Text="Flow validation failed: "+ex.Message;return;}
+        int start=singleStep?_flowCursor:0;
+        if(start>=steps.Length){Message.Text="Flow finished; reset cursor to start again.";return;}
+        int end=singleStep?start+1:steps.Length;
+        var settings=Settings;
+        if(!Confirm($"Execute {end-start} flow instruction(s) on {_detectedModel}?\nFirst: {steps[start].Description}\n{settings}\nVerify all paths, cell clearance and hardware safeguards locally. Joint moves are not collision checked.","Run point flow"))return;
+        await RunAsync("Point flow",async(r,ct)=>
+        {
+            _sequenceRunning=true; _sequencePaused=false; _flowCursor=start;
+            Controls();
+            try
+            {
+                for(int i=start;i<end;i++)
+                {
+                    while(_sequencePaused) await Task.Delay(100,ct);
+                    ct.ThrowIfCancellationRequested();
+                    if(!_armed) throw new OperationCanceledException(ct);
+                    await r.RequireMotionReadyAsync();
+                    ct.ThrowIfCancellationRequested();
+                    FlowRunList.SelectedIndex=i;
+                    FlowRunList.ScrollIntoView(FlowRunList.SelectedItem);
+                    SequenceState.Text=$"Flow {i+1}/{steps.Length}: {steps[i].Description}";
+                    var s=steps[i];
+                    if(s.Kind=="Go")
+                    {
+                        await r.MoveToJointsAsync(s.Joints!,profile,settings,ct);
+                        DisplayPose(await r.ReadActualPoseAsync());
+                    }
+                    else
+                    {
+                        var remaining=TimeSpan.FromSeconds(s.Seconds);
+                        while(remaining>TimeSpan.Zero)
+                        {
+                            while(_sequencePaused) await Task.Delay(100,ct);
+                            ct.ThrowIfCancellationRequested();
+                            var slice=remaining>TimeSpan.FromMilliseconds(100)?TimeSpan.FromMilliseconds(100):remaining;
+                            await Task.Delay(slice,ct);
+                            remaining-=slice;
+                        }
+                    }
+                    _flowCursor=i+1;
+                    FlowSummary.Text=$"Completed {_flowCursor}/{steps.Length} instructions";
+                    Touch();
+                }
+                SequenceState.Text=singleStep?"Flow step complete":"Flow complete";
+                return null;
+            }
+            catch
+            {
+                Disarm("Flow interrupted — verify robot state locally before restarting.");
+                SequenceState.Text="Flow interrupted";
+                throw;
+            }
+            finally { _sequenceRunning=false; _sequencePaused=false; Controls(); }
+        },needsArm:true);
+    }
+
     private async void StartSequence_Click(object sender, RoutedEventArgs e)
     {
         CommitGridEdits();
@@ -1225,8 +1331,11 @@ public partial class MainWindow : Window
         await DirectAsync("Continue program", r => r.ContinueProgramAsync());
     }
 
-    private async void StopProgram_Click(object sender, RoutedEventArgs e) =>
-        await DirectAsync("Stop program", r => r.StopProgramAsync());
+    private async void StopProgram_Click(object sender, RoutedEventArgs e)
+    {
+        if (_sequenceRunning) await StopAllAsync("Stop sequence");
+        else await DirectAsync("Stop program", r => r.StopProgramAsync());
+    }
 
     /// <summary>Out-of-band commands that may be sent while another operation is in progress.</summary>
     private async Task DirectAsync(string label, Func<EpsonClient, Task> op)

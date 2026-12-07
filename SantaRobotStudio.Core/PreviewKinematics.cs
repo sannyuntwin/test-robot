@@ -2,7 +2,9 @@ using System.Numerics;
 namespace SantaRobotStudio.Core;
 
 // Standard 6-axis arm; never use for physical motion.
-// At zero the column is vertical and the arm reaches straight out along +X, with Z up.
+// Zero pose follows the Epson 6-axis convention, with Z up: the column and the upper arm (J2)
+// point straight up, and the forearm and wrist (J3 onward) reach out along +X.
+// Positive J2 tilts the upper arm back (-X); positive J3 lifts the forearm.
 // With a model profile, links 2–6 are scaled to the catalog flange reach
 // (base column fixed). It is still not a calibrated model of the robot.
 public static class PreviewKinematics
@@ -10,7 +12,7 @@ public static class PreviewKinematics
     private static readonly float[] GenericLengths = [450,650,550,200,160,120];
     private const float BaseHeightMm = 400;
     public static readonly Vector3[] JointAxes = [Vector3.UnitZ,-Vector3.UnitY,-Vector3.UnitY,Vector3.UnitX,-Vector3.UnitY,Vector3.UnitX];
-    private static readonly Vector3[] Travel = [Vector3.UnitZ,Vector3.UnitX,Vector3.UnitX,Vector3.UnitX,Vector3.UnitX,Vector3.UnitX];
+    private static readonly Vector3[] Travel = [Vector3.UnitZ,Vector3.UnitZ,Vector3.UnitX,Vector3.UnitX,Vector3.UnitX,Vector3.UnitX];
 
     /// <summary>
     /// Link lengths in mm. Null profile: the generic chain. Otherwise a fixed base column

@@ -27,9 +27,10 @@ public sealed class RobotPreview : UserControl
     private readonly Model3DGroup _trail = new();
     private readonly PerspectiveCamera _camera;
     private readonly TextBlock _readout;
+    private readonly Border _hud;
+    private bool _showReadout = true;
     private readonly Border _frame;
     private readonly List<Point3D> _trailPoints = [];
-    private static readonly double[] Cx7Showcase = [0, 64, -62, 0, 0, 0];
     private C8Profile? _profile;
     private bool IsCx7 => string.Equals(_profile?.Name, "CX7-A901", StringComparison.OrdinalIgnoreCase);
     private double[] _pose = new double[6];
@@ -73,7 +74,7 @@ public sealed class RobotPreview : UserControl
             LineHeight = 16
         };
 
-        var hud = new Border
+        _hud = new Border
         {
             Background = new SolidColorBrush(Color.FromArgb(0xC0, 0x0B, 0x12, 0x20)),
             BorderBrush = new SolidColorBrush(Color.FromRgb(0x33, 0x41, 0x55)),
@@ -113,7 +114,7 @@ public sealed class RobotPreview : UserControl
 
         var root = new Grid();
         root.Children.Add(viewport);
-        root.Children.Add(hud);
+        root.Children.Add(_hud);
         root.Children.Add(hint);
         root.Children.Add(views);
 
@@ -141,23 +142,31 @@ public sealed class RobotPreview : UserControl
         ShowStandby();
     }
 
+    /// <summary>
+    /// Show the position/joint box over the 3D view. Turn off where the same numbers are already
+    /// shown next to the view; a floor warning is still shown.
+    /// </summary>
+    public bool ShowReadout
+    {
+        get => _showReadout;
+        set { _showReadout = value; RenderPose(_pose, _caption); }
+    }
+
     /// <summary>Scales the arm to <paramref name="profile"/> (null: generic arm) and redraws the last pose.</summary>
     public void SetModel(C8Profile? profile)
     {
         _profile = profile;
-        if (IsCx7 && IsZeroPose(_pose) && _caption is not null && _caption.StartsWith("Standby", StringComparison.Ordinal))
-            _pose = (double[])Cx7Showcase.Clone();
         double reach = PreviewKinematics.LinkLengths(profile).Skip(1).Sum() / 1000.0;
         if (IsCx7)
         {
-            _target = new Vector3D(reach * 0.22, 0, 0.52);
+            _target = new Vector3D(reach * 0.22, 0, 0.55);
             _distance = Math.Clamp(reach * 2.35, 2.5, 5.5);
             _yaw = -0.65;
             _pitch = 0.22;
         }
         else
         {
-            _target = new Vector3D(reach * 0.42, 0, 0.38);
+            _target = new Vector3D(reach * 0.3, 0, 0.6);
             _distance = Math.Clamp(reach * 3.15, 3.4, 8);
             _yaw = 0.85;
             _pitch = 0.42;
@@ -169,7 +178,7 @@ public sealed class RobotPreview : UserControl
     public void ShowStandby()
     {
         _trailPoints.Clear();
-        RenderPose(IsCx7 ? Cx7Showcase : new double[6], "Standby — waiting for a live position");
+        RenderPose(new double[6], "Standby — waiting for a live position");
     }
 
     public void RenderPose(double[] q, string? worldLine = null)
@@ -206,7 +215,10 @@ public sealed class RobotPreview : UserControl
             FormattableString.Invariant($"J{i + 1}  {q[i],7:F2}°")));
         var position = worldLine ?? FormattableString.Invariant(
             $"Preview TCP  {tcpPreview.X:F0}  {tcpPreview.Y:F0}  {tcpPreview.Z:F0} mm");
-        _readout.Text = position + "\n" + joints + (floor ? "\nFloor warning" : "");
+        _readout.Text = _showReadout
+            ? position + "\n" + joints + (floor ? "\nFloor warning" : "")
+            : "Floor warning";
+        _hud.Visibility = _showReadout || floor ? Visibility.Visible : Visibility.Collapsed;
         _readout.Foreground = new SolidColorBrush(floor
             ? Color.FromRgb(0xFB, 0xBF, 0x24)
             : Color.FromRgb(0xE2, 0xE8, 0xF0));
@@ -214,8 +226,6 @@ public sealed class RobotPreview : UserControl
             ? Color.FromRgb(0xF5, 0x9E, 0x0B)
             : Color.FromRgb(0x33, 0x41, 0x55));
     }
-
-    private static bool IsZeroPose(double[] q) => q.Length == 6 && q.All(v => Math.Abs(v) < 1e-6);
 
     private void RenderGeneric(Point3D[] points, System.Numerics.Matrix4x4[] frames, double scale)
     {
@@ -263,8 +273,9 @@ public sealed class RobotPreview : UserControl
         double upper = Math.Max(0.12, (points[2] - points[1]).Length);
         double fore = Math.Max(0.10, (points[3] - points[2]).Length);
         AddHub(frames[1], 0.118, 0.07, white);
-        AddBeam(frames[1], 0.07, upper - 0.12, 0.048, 0.072, white);
-        AddBeam(frames[1], 0.10, upper * 0.45, 0.05, 0.018, panel, 0, 0.056);
+        // Upper arm runs along the J2 frame's local Z (upright at zero).
+        AddBeam(frames[1], 0.07, upper - 0.12, 0.048, 0.072, white, alongZ: true);
+        AddBeam(frames[1], 0.10, upper * 0.45, 0.05, 0.018, panel, 0, 0.056, alongZ: true);
 
         AddHub(frames[2], 0.105, 0.062, white);
         AddBeam(frames[2], 0.08, Math.Max(0.06, fore - 0.16), 0.04, 0.055, white);
@@ -302,12 +313,20 @@ public sealed class RobotPreview : UserControl
         Add(CylinderMesh(radius * 0.72, radius * 0.72, -halfWidth - 0.004, halfWidth + 0.004), hub, material);
     }
 
-    private void AddBeam(System.Numerics.Matrix4x4 frame, double x0, double length, double halfY, double halfZ, MaterialGroup material, double yOffset = 0, double zOffset = 0)
+    private void AddBeam(System.Numerics.Matrix4x4 frame, double x0, double length, double halfY, double halfZ, MaterialGroup material, double yOffset = 0, double zOffset = 0, bool alongZ = false)
     {
         if (length <= 0.01) return;
         var local = Matrix3D.Identity;
-        local.Rotate(new Quaternion(new Vector3D(0, 1, 0), 90));
-        local.Translate(new Vector3D(x0, yOffset, zOffset));
+        if (alongZ)
+        {
+            // Box already runs along +Z; the side offset goes to the back of the arm (-X).
+            local.Translate(new Vector3D(-zOffset, yOffset, x0));
+        }
+        else
+        {
+            local.Rotate(new Quaternion(new Vector3D(0, 1, 0), 90));
+            local.Translate(new Vector3D(x0, yOffset, zOffset));
+        }
         local.Append(ToView(frame));
         Add(BoxMesh(halfZ, halfY, length), local, material);
     }
